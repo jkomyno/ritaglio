@@ -3,12 +3,11 @@ import { XToMarkdownError } from './types'
 const DEFAULT_TIMEOUT_MS = 5_000
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024
 
-export type FxEmbedFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+export type FxEmbedFetch = (input: string, init?: RequestInit) => Promise<Response>
 
 export interface FxEmbedFetchOptions {
   fetch?: FxEmbedFetch
   timeoutMs?: number
-  maxBytes?: number
 }
 
 export async function fetchFxEmbedJson(
@@ -18,7 +17,7 @@ export async function fetchFxEmbedJson(
 ): Promise<unknown> {
   const fetchImpl = options.fetch ?? fetch
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES
+  const maxBytes = DEFAULT_MAX_BYTES
   const unavailableStatuses = [401, 403, 404, 410]
   const controller = new AbortController()
 
