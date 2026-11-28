@@ -1,6 +1,6 @@
 # Ritaglio
 
-Extract public web articles, X posts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown through separate ESM imports.
+Extract public web articles, X and Reddit posts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown through separate ESM imports.
 
 ## Web articles
 
@@ -32,6 +32,21 @@ const article = await extractArticle(url, {
 ```
 
 For a server-side compatibility check, the macOS user agent for [Brave 1.100.59](https://github.com/brave/brave-browser/releases/tag/v1.100.59) was `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36`. On November 28, 2026, it produced the same Markdown as the default fetcher on [Manning’s book page](https://www.manning.com/books/knowledge-graphs-and-llms-in-action). Both requests to [ACM’s ePDF](https://dl.acm.org/doi/epdf/10.1145/3808346) received an HTTP 403 HTML challenge, which Ritaglio reported as `upstream_failure`.
+
+## Reddit posts
+
+```ts
+import { extractReddit } from 'ritaglio/reddit'
+
+const post = await extractReddit('https://www.reddit.com/r/javascript/comments/1uqx3n9/announcing_typescript_70/', {
+  env: { REDDIT_ACCESS_TOKEN: process.env.REDDIT_ACCESS_TOKEN },
+})
+console.log(post.canonicalUrl, post.destinationUrl, post.markdown)
+```
+
+Pass a submission permalink or a `redd.it` post link. The result contains the discussion URL, subreddit, title, author when available, and the author's original Markdown in `body`. A link submission also carries its `destinationUrl`. The `links` array includes that destination and HTTP(S) links from Reddit's rendered post body. The adapter makes one submission lookup. Comments and linked articles can be retrieved separately by the caller.
+
+Supply an approved OAuth access token with read access through `env.REDDIT_ACCESS_TOKEN` to use the Reddit Data API. Without a token the adapter requests Reddit's anonymous JSON endpoint, which may return HTTP 403. `RedditError.code` distinguishes denied access (`unauthorized`), missing or removed posts (`post_unavailable`), and rate limits (`rate_limited`). The options also accept `fetch`, `signal`, and `timeoutMs`. [Reddit Data API guide](https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki)
 
 ## X posts, articles, and threads
 
@@ -139,4 +154,4 @@ mise exec -- pnpm build
 mise exec -- pnpm --filter ritaglio exec node --input-type=module -e "import { extractX } from 'ritaglio/x'; console.log((await extractX('https://x.com/composio/status/2125633766869913685')).markdown)"
 ```
 
-Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples, five arXiv papers, two GitHub repositories, five Hugging Face repositories, and 25 web URLs. Live checks fetch from FxEmbed, arXiv, GitHub, Hugging Face, and the article publishers. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.
+Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples, five arXiv papers, two GitHub repositories, five Hugging Face repositories, 25 web URLs, and three Reddit posts when `REDDIT_ACCESS_TOKEN` is supplied. Live checks fetch from FxEmbed, arXiv, GitHub, Hugging Face, and the article publishers. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.

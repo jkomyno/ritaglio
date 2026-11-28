@@ -24,7 +24,7 @@
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm install",
     "release": "pnpm build && changeset publish",
-    "test:live": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/live/examples.live.ts ./packages/ritaglio/__tests__/live/arxiv.live.ts ./packages/ritaglio/__tests__/live/github.live.ts ./packages/ritaglio/__tests__/live/huggingface.live.ts ./packages/ritaglio/__tests__/live/article.live.ts"
+    "test:live": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/live/examples.live.ts ./packages/ritaglio/__tests__/live/arxiv.live.ts ./packages/ritaglio/__tests__/live/github.live.ts ./packages/ritaglio/__tests__/live/huggingface.live.ts ./packages/ritaglio/__tests__/live/article.live.ts ./packages/ritaglio/__tests__/live/reddit.live.ts"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "catalog:",

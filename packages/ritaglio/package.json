@@ -2,7 +2,7 @@
   "name": "ritaglio",
   "version": "0.1.0",
   "type": "module",
-  "description": "Extract web articles, X posts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown.",
+  "description": "Extract web articles, X and Reddit posts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown.",
   "license": "MIT",
   "author": {
     "name": "Alberto Schiabel",
@@ -57,6 +57,13 @@
         "@ritaglio/source": "./src/article/index.ts",
         "types": "./build/article.d.mts",
         "default": "./build/article.mjs"
+      }
+    },
+    "./reddit": {
+      "import": {
+        "@ritaglio/source": "./src/reddit/index.ts",
+        "types": "./build/reddit.d.mts",
+        "default": "./build/reddit.mjs"
       }
     }
   },
