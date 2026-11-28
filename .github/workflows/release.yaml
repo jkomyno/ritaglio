@@ -17,9 +17,9 @@ env:
 
 jobs:
   release:
-    # Disabled by default in this template.
-    # To enable: set up npm trusted publishing (OIDC), remove this guard,
-    # and uncomment the Changesets step below.
+    # Disabled until the one-time bootstrap in RELEASING.md is done:
+    # publish the first version by hand, configure npm trusted publishing
+    # (OIDC), then remove this guard and uncomment the Changesets step below.
     if: false
     name: Version & Publish
     runs-on: ubuntu-latest
