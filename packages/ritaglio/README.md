@@ -29,7 +29,7 @@ console.log(paper.title, paper.authors, paper.version)
 if (paper.format === 'html') {
   console.log(paper.markdown)
   const equation = paper.formulas.find((formula) => formula.display)
-  console.log(equation?.tex, equation?.sourceUrl)
+  console.log(equation?.markdownTex, equation?.sourceUrl)
 } else {
   console.log(paper.abstract, paper.pdfUrl)
 }
@@ -39,4 +39,6 @@ Abstract, HTML, and PDF URLs resolve to the same paper. An explicit version stay
 
 When arXiv offers HTML, the adapter uses `htmlparser2` to extract the article. Markdown keeps inline and display equations with the surrounding prose, resolves links and figure URLs, and omits site navigation. Each formula also has its original MathML, available TeX, and a source URL pointing to the equation or its containing section when arXiv supplies an ID. The `links` array contains the article’s unique hyperlink destinations.
 
-When arXiv offers only PDF, or its advertised HTML returns 404 or 410, `format` is `'abstract'`. The adapter returns abstract Markdown and a `pdfUrl` for a backend PDF processor. Requests only retrieve HTML. Network failures, rate limits, and malformed paper pages throw `ArxivError` with a `code`. Options include `fetch`, `signal`, and a total `timeoutMs` (default 20000).
+Use a math-aware Markdown reader for the whole paper. For a single equation, pass `formula.markdownTex` to `katex.renderToString` with `{ displayMode: formula.display }`. Ritaglio keeps the original author notation in `formula.tex`. For paper-defined commands such as `\lfp`, it reads the operator’s letters, style, and scripts from arXiv’s presentation MathML. If it cannot convert a presentation and the source uses unsupported commands, Markdown links to the original equation and `markdownTex` is absent. KaTeX runs only in Ritaglio’s tests.
+
+When arXiv offers only PDF, or its advertised HTML returns 404 or 410, `format` is `'abstract'`. The adapter returns abstract Markdown and a `pdfUrl` for a backend PDF processor. Abstract-only Markdown keeps unrecognized TeX commands in code spans. Requests only retrieve HTML. Network failures, rate limits, and malformed paper pages throw `ArxivError` with a `code`. Options include `fetch`, `signal`, and a total `timeoutMs` (default 20000).

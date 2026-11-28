@@ -1,4 +1,5 @@
 import { escapeMarkdown, formatDestination, longestBacktickRun, wrapInlineCode } from '../internal/markdown'
+import { markdownMath } from './math'
 import { DomUtils, ElementType } from 'htmlparser2'
 
 type Element = NonNullable<ReturnType<typeof DomUtils.findOne>>
@@ -6,6 +7,7 @@ type Child = Element['children'][number]
 
 export interface ArxivFormula {
   tex?: string
+  markdownTex?: string
   mathml: string
   display: boolean
   sourceUrl: string
@@ -22,6 +24,19 @@ function linkTarget(value: string | undefined, base: string): string | undefined
   return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : undefined
 }
 
+export function joinInline(left: string, right: string): string {
+  // Preserve a word or adjacent formula on either side of a dollar delimiter.
+  if ((left.endsWith('$') && /^[\p{L}\p{N}$]/u.test(right)) || (right.startsWith('$') && /[\p{L}\p{N}]$/u.test(left))) {
+    return left + '<!---->' + right
+  }
+
+  return left + right
+}
+
+export function escapeProse(value: string): string {
+  return escapeMarkdown(value).replaceAll('$', '&#36;')
+}
+
 export function renderPaper(
   article: Element,
   html: string,
@@ -32,7 +47,7 @@ export function renderPaper(
 
   function render(node: Child, section?: string): string {
     if (node.type === ElementType.Text) {
-      return escapeMarkdown(node.data.replace(/\s+/gu, ' '))
+      return escapeProse(node.data.replace(/\s+/gu, ' '))
     }
 
     if (node.type !== ElementType.Tag) {
@@ -63,8 +78,10 @@ export function renderPaper(
       const display = attrs.display === 'block'
       const fragment = attrs.id || section
       const sourceUrl = fragment ? htmlUrl + '#' + encodeURIComponent(fragment) : htmlUrl
+      const markdownTex = markdownMath(node, tex)
 
       formulas.push({
+        markdownTex,
         tex,
         display,
         sourceUrl,
@@ -75,11 +92,11 @@ export function renderPaper(
             : DomUtils.getOuterHTML(node),
       })
 
-      if (!tex) {
+      if (!markdownTex) {
         return '[Formula](' + formatDestination(sourceUrl) + ')'
       }
 
-      return display ? '\n\n$$\n' + tex + '\n$$\n\n' : '$' + tex + '$'
+      return display ? '\n\n$$\n' + markdownTex + '\n$$\n\n' : '$' + markdownTex + '$'
     }
 
     if (tag === 'img') {
@@ -110,7 +127,11 @@ export function renderPaper(
       return '\n\n' + items.map((child) => marker + render(child, section).trim()).join('\n') + '\n\n'
     }
 
-    const inner = node.children.map((child) => render(child, section)).join('')
+    let inner = ''
+
+    for (const child of node.children) {
+      inner = joinInline(inner, render(child, section))
+    }
 
     if (!inner.trim()) {
       return inner

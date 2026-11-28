@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test'
 import { parseAST } from 'md4x/napi'
 import { extractArxiv, parseArxivUrl } from 'ritaglio/arxiv'
 
+import { renderMarkdownMath } from '../render-math'
+
 const abstractUrl = 'https://arxiv.org/abs/2506.11992'
 const htmlUrl = 'https://arxiv.org/html/2506.11992v1'
 const meta = `<meta content="${abstractUrl}v1" property="og:url">
@@ -58,8 +60,15 @@ test('pins the retrieved version and keeps equations, locations, caption and sur
     htmlUrl,
   })
   expect(paper.formulas).toEqual([
-    { tex: 'x < y', mathml: inline, display: false, section: 'S1', sourceUrl: htmlUrl + '#S1.m1' },
-    { tex: 'a+b', mathml: display, display: true, section: 'S1', sourceUrl: htmlUrl + '#eq2' },
+    {
+      tex: 'x < y',
+      markdownTex: 'x < y',
+      mathml: inline,
+      display: false,
+      section: 'S1',
+      sourceUrl: htmlUrl + '#S1.m1',
+    },
+    { tex: 'a+b', markdownTex: 'a+b', mathml: display, display: true, section: 'S1', sourceUrl: htmlUrl + '#eq2' },
   ])
   expect(paper.markdown).toContain('Define $x < y$ here.')
   expect(paper.markdown).toMatch(/\$\$\na\+b\n\$\$[ \t]*\n/)
@@ -119,9 +128,9 @@ test('preserves original MathML and a section locator when no TeX is available',
   })
 
   expect(paper.formulas).toEqual([
-    { mathml, display: false, sourceUrl: htmlUrl + '#S2', section: 'S2', tex: undefined },
+    { mathml, markdownTex: 'x', display: false, sourceUrl: htmlUrl + '#S2', section: 'S2', tex: undefined },
   ])
-  expect(paper.markdown).toContain('[Formula](<' + htmlUrl + '#S2>)')
+  expect(renderMarkdownMath(paper.markdown)).toEqual([{ tex: 'x', display: false }])
 })
 
 test.each(['', '<main>Try again</main>', '<article class="ltx_document"></article>'])(
@@ -148,4 +157,59 @@ test('honors a pre-aborted request without fetching', async () => {
 
   expect(requests).toBe(0)
   expect(result).toBe(reason)
+})
+
+test('exports the operator and scripts shown in each formula, including adjacent math and prose', async () => {
+  const operator = '<mi>𝗅𝖿𝗉</mi><mo>⁡</mo><mo>(</mo><mi>f</mi><mo>)</mo>'
+  const indexed = '<msup><mi>Fix</mi><mo>≤</mo></msup>'
+  const root = '<mroot><mfrac><mi>a</mi><mi>b</mi></mfrac><mn>3</mn></mroot>'
+  const body = [operator, indexed, root]
+    .map((tree) => '<math alttext="\\custom"><semantics><mrow>' + tree + '</mrow></semantics></math>')
+    .join('')
+  const article = '<article class="ltx_document"><p>Price $5. Apply' + body + 's.</p><pre>$skip$</pre></article>'
+  const paper = await extractArxiv(abstractUrl, {
+    fetch: async (url) => html(url === abstractUrl ? meta + link : article),
+  })
+
+  expect(paper.formulas.map((item) => item.tex)).toEqual(['\\custom', '\\custom', '\\custom'])
+  expect(renderMarkdownMath(paper.markdown)).toEqual([
+    { tex: '\\operatorname{\\mathsf{lfp}} ( f )', display: false },
+    { tex: '{\\operatorname{Fix}}^{≤}', display: false },
+    { tex: '\\sqrt[{3}]{\\frac{a}{b}}', display: false },
+  ])
+})
+
+test('keeps the source of an unsupported formula and links to its location', async () => {
+  const mathml = '<math id="eq" alttext="\\local"><menclose notation="longdiv"><mi>x</mi></menclose></math>'
+  const paper = await extractArxiv(abstractUrl, {
+    fetch: async (url) =>
+      html(url === abstractUrl ? meta + link : '<article class="ltx_document">' + mathml + '</article>'),
+  })
+
+  expect(paper.formulas[0]).toMatchObject({ tex: '\\local', mathml, sourceUrl: htmlUrl + '#eq' })
+  expect(paper.formulas[0].markdownTex).toBeUndefined()
+  expect(paper.markdown).toContain('[Formula](<' + htmlUrl + '#eq>)')
+  expect(renderMarkdownMath(paper.markdown)).toEqual([])
+})
+
+test('renders portable abstract math and preserves an unavailable macro as code', async () => {
+  const abstract = 'Let $x_{i}$ cost \\$5 and apply $\\custom(x)$.'
+  const paper = await extractArxiv(abstractUrl, {
+    fetch: async () => html(meta.replace('A short abstract.', abstract)),
+  })
+
+  expect(paper.abstract).toBe(abstract)
+  expect(renderMarkdownMath(paper.markdown)).toEqual([{ tex: 'x_{i}', display: false }])
+  expect(paper.markdown).toContain('\x60\\custom(x)\x60')
+})
+
+test('keeps the stack of a binomial coefficient when the source command needs a missing argument', async () => {
+  const mathml =
+    '<math alttext="\\frac"><mfenced><mfrac linethickness="0"><mi>n</mi><mi>k</mi></mfrac></mfenced></math>'
+  const article = '<article class="ltx_document">' + mathml + '</article>'
+  const paper = await extractArxiv(abstractUrl, {
+    fetch: async (url) => html(url === abstractUrl ? meta + link : article),
+  })
+
+  expect(renderMarkdownMath(paper.markdown)).toEqual([{ tex: '( \\genfrac{}{}{0pt}{}{n}{k} )', display: false }])
 })

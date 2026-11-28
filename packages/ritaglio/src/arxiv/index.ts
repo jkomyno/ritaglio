@@ -1,7 +1,8 @@
-import { escapeMarkdown } from '../internal/markdown'
+import { wrapInlineCode } from '../internal/markdown'
 import { DomUtils, parseDocument } from 'htmlparser2'
 import { readDocument, type ArxivFetch } from './fetch'
-import { renderPaper, type ArxivFormula } from './paper'
+import { portableSource } from './math'
+import { escapeProse, joinInline, renderPaper, type ArxivFormula } from './paper'
 import { ArxivError, parseArxivUrl, type ArxivReference } from './reference'
 
 export { ArxivError, parseArxivUrl, type ArxivErrorCode, type ArxivReference } from './reference'
@@ -76,13 +77,38 @@ function readMetadata(html: string, reference: ArxivReference) {
   }
 }
 
+// Landing-page metadata contains plain TeX without the article's presentation MathML.
+function metadataMarkdown(text: string): string {
+  let markdown = ''
+  let offset = 0
+  const spans = /\\\$|\$\$((?:\\.|[^$\\])+?)\$\$|\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$|\\\((.+?)\\\)|\\\[(.+?)\\\]/gs
+
+  for (const match of text.matchAll(spans)) {
+    markdown = joinInline(markdown, escapeProse(text.slice(offset, match.index)))
+    const tex = match[1] ?? match[2] ?? match[3] ?? match[4]
+
+    if (!tex) {
+      markdown += '&#36;'
+    } else if (!portableSource(tex)) {
+      markdown += wrapInlineCode(tex)
+    } else {
+      const display = Boolean(match[1] || match[4])
+
+      markdown = joinInline(markdown, display ? '\n\n$$\n' + tex.trim() + '\n$$\n\n' : '$' + tex.trim() + '$')
+    }
+
+    offset = match.index + match[0].length
+  }
+
+  return joinInline(markdown, escapeProse(text.slice(offset)))
+}
+
 async function extract(reference: ArxivReference, fetcher: ArxivFetch, signal: AbortSignal): Promise<ArxivExtraction> {
   const landing = await readDocument(reference.abstractUrl, fetcher, signal, false)
   const metadata = readMetadata(landing, reference)
   const { htmlUrl, title, authors, abstract, pdfUrl, abstractUrl } = metadata
   const html = htmlUrl ? await readDocument(htmlUrl, fetcher, signal, true) : undefined
-  const header =
-    '# ' + escapeMarkdown(title.replace(/[\r\n]+/g, ' ')) + '\n\n' + authors.map(escapeMarkdown).join(' · ')
+  const header = '# ' + metadataMarkdown(title.replace(/[\r\n]+/g, ' ')) + '\n\n' + authors.map(escapeProse).join(' · ')
   const footer = '[arXiv](<' + abstractUrl + '>) · [PDF](<' + pdfUrl + '>)'
 
   if (html !== undefined && htmlUrl) {
@@ -117,7 +143,7 @@ async function extract(reference: ArxivReference, fetcher: ArxivFetch, signal: A
     format: 'abstract',
     formulas: [],
     links: [],
-    markdown: [header, '## Abstract', abstract, footer].join('\n\n') + '\n',
+    markdown: [header, '## Abstract', metadataMarkdown(abstract), footer].join('\n\n') + '\n',
   }
 }
 

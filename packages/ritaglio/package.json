@@ -47,6 +47,7 @@
     "check:exports": "attw --pack . --profile esm-only"
   },
   "devDependencies": {
+    "katex": "0.19.1",
     "md4x": "0.0.30"
   },
   "dependencies": {
