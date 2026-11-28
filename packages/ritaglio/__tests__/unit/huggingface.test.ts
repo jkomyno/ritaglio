@@ -1,5 +1,14 @@
-import { expect, test } from 'bun:test'
-import { extractHuggingFace } from 'ritaglio/huggingface'
+import type { Dtype } from '@huggingface/hub'
+import type { GGMLFileQuantizationType } from '@huggingface/tasks'
+import { expect, expectTypeOf, test } from 'bun:test'
+import {
+  extractHuggingFace,
+  ggufFileEncodingSchema,
+  safetensorsDtypeSchema,
+  type GgufFileEncoding,
+  type SafetensorsDtype,
+} from 'ritaglio/huggingface'
+import { toJSONSchema } from 'zod/mini'
 
 const id = 'example/demo'
 const url = 'https://huggingface.co/' + id
@@ -178,4 +187,53 @@ test.each([
   }).catch((error: unknown) => error)
 
   expect(result).toMatchObject({ code: 'invalid_url' })
+})
+
+test('exposes the Hub vocabularies as literal types, validators and JSON Schema enums', () => {
+  expectTypeOf<SafetensorsDtype>().toEqualTypeOf<Dtype>()
+  expectTypeOf<GgufFileEncoding>().toEqualTypeOf<keyof typeof GGMLFileQuantizationType>()
+  expect(toJSONSchema(safetensorsDtypeSchema).enum).toContain('I8')
+  expect(toJSONSchema(ggufFileEncodingSchema).enum).toContain('Q4_K_M')
+  expect(safetensorsDtypeSchema.safeParse('FP16').success).toBe(false)
+  expect(ggufFileEncodingSchema.safeParse('I8').success).toBe(false)
+})
+
+test('preserves mixed and unknown precisions alongside recognized counts and file encodings', async () => {
+  const siblings = [
+    'demo-F16-UD-Q8_K_XL-00001-of-00002.gguf',
+    'IQ4_NL-16GB.gguf',
+    'demo-q12_Future.gguf',
+    'demo-fp16.gguf',
+    'demo-MXFP4_MOE.gguf',
+    'Q4_K_M/model.gguf',
+    'demo-Q4_K_M.onnx',
+  ].map((rfilename) => ({ rfilename }))
+  const result = await extractHuggingFace(url, {
+    fetch: async (input) =>
+      input === api + '?blobs=true'
+        ? Response.json({
+            ...model,
+            siblings,
+            safetensors: { parameters: { F16: 0, U8: 8, BF16: 2, NEW: 4, F32: -1, I8: '2' } },
+          })
+        : new Response(null, { status: 404 }),
+  })
+
+  if (result.kind !== 'model') {
+    throw new Error('Expected model')
+  }
+
+  const { parameters, variants } = result.model
+
+  expect(parameters.byDtype).toEqual({ F16: 0, U8: 8, BF16: 2, NEW: 4 })
+  expect(parameters.knownByDtype).toEqual({ F16: 0, U8: 8, BF16: 2 })
+  expect(variants.map((v) => [v.quantization, v.encoding])).toEqual([
+    ['UD-Q8_K_XL', 'Q8_K_XL'],
+    ['IQ4_NL', 'IQ4_NL'],
+    ['q12_Future', undefined],
+    ['fp16', 'F16'],
+    ['MXFP4_MOE', 'MXFP4_MOE'],
+    [undefined, undefined],
+    [undefined, undefined],
+  ])
 })

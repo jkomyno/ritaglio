@@ -39,11 +39,12 @@ test.each([
       expect(model.parameters.gguf).toBeGreaterThan(0)
       expect(model.baseModels.map((base) => base.id)).toContain('thinkingmachines/Inkling-2-Mini')
       expect(variants.map((v) => v.quantization)).toContain('IQ4_NL')
-      expect(variants.map((v) => v.quantization)).toContain('UD-Q8_K_XL')
+      expect(variants.find((v) => v.quantization === 'UD-Q8_K_XL')?.encoding).toBe('Q8_K_XL')
     } else {
       expect(model.architectures).toContain('Inkling2LoopForConditionalGeneration')
       expect(model.quantization.algorithm).toBe('NVFP4')
       expect(model.parameters.safetensors).toBeGreaterThan(0)
+      expect(model.parameters.knownByDtype.BF16).toBeGreaterThan(0)
 
       if (relation) {
         expect(model.baseModels.map((base) => base.id)).toContain('thinkingmachines/Inkling-2-Mini')

@@ -1,5 +1,11 @@
 import { asRecord } from '../internal/record'
 import { validId } from './hub'
+import {
+  ggufFilenamePrecision,
+  safetensorsDtypeSchema,
+  type SafetensorsDtype,
+  type GgufFileEncoding,
+} from './precision'
 
 export function strings(value: unknown): string[] {
   if (typeof value === 'string') {
@@ -21,6 +27,7 @@ export interface ModelVariant {
   path: string
   format: string
   quantization?: string
+  encoding?: GgufFileEncoding
   files: { path: string; url: string; bytes?: number }[]
   bytes?: number
 }
@@ -50,12 +57,9 @@ function variants(siblings: unknown, source: string): ModelVariant[] {
 
     if (!variant) {
       const filename = path.split('/').at(-1) ?? ''
-      const quantization =
-        format === 'gguf'
-          ? filename.match(/(?:^|[-._\s])((?:UD-)?[IT]?Q\d(?:_[A-Z0-9]+)*|BF16|F16|F32)(?=[-.\s]|$)/i)?.[1]
-          : undefined
+      const precision = format === 'gguf' ? ggufFilenamePrecision(filename) : {}
 
-      variant = { path: key, format, quantization, files: [] }
+      variant = { path: key, format, ...precision, files: [] }
       groups.set(key, variant)
     }
 
@@ -116,7 +120,12 @@ export interface ModelMetadata {
   modelType?: string
   baseModels: BaseModel[]
   quantization: { method?: string; algorithm?: string; tags: string[] }
-  parameters: { safetensors?: number; gguf?: number; byDtype: Record<string, number> }
+  parameters: {
+    safetensors?: number
+    gguf?: number
+    byDtype: Record<string, number>
+    knownByDtype: Partial<Record<SafetensorsDtype, number>>
+  }
   contextLength?: number
   config?: Record<string, unknown>
   variants: ModelVariant[]
@@ -138,6 +147,15 @@ export function modelMetadata(
       (entry): entry is [string, number] => nonnegativeInteger(entry[1]) !== undefined,
     ),
   )
+  const knownByDtype: Partial<Record<SafetensorsDtype, number>> = {}
+
+  for (const [label, count] of Object.entries(byDtype)) {
+    const dtype = safetensorsDtypeSchema.safeParse(label)
+
+    if (dtype.success) {
+      knownByDtype[dtype.data] = count
+    }
+  }
 
   return {
     task: text(info.pipeline_tag),
@@ -157,7 +175,12 @@ export function modelMetadata(
         /^(?:[248]-bit|u?int[248]|fp[48]|nvfp4|awq|gptq|gguf|modelopt|bitsandbytes)$/i.test(tag),
       ),
     },
-    parameters: { safetensors: nonnegativeInteger(tensors?.total), gguf: nonnegativeInteger(gguf?.total), byDtype },
+    parameters: {
+      safetensors: nonnegativeInteger(tensors?.total),
+      gguf: nonnegativeInteger(gguf?.total),
+      byDtype,
+      knownByDtype,
+    },
     variants: variants(info.siblings, source),
   }
 }

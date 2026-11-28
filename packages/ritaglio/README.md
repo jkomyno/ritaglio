@@ -91,4 +91,10 @@ Pass a public model or dataset root URL. The adapter resolves the current revisi
 | `model.baseModels`       | Upstream models and relationships declared by the card or Hub tags, such as `finetune` and `quantized`.                                                                                                |
 | `dataset.configurations` | Named configurations and splits declared by the dataset card. Extraction reads metadata without downloading dataset shards or model weights.                                                           |
 
+For mixed-precision models, `model.parameters.knownByDtype` gives typed counts such as `F16` (FP16), `BF16`, and `I8`. Each count is optional. `byDtype` keeps every valid count under the Hub's original spelling, including newly introduced dtypes.
+
+A GGUF variant's `quantization` preserves the label found in its filename. Its optional `encoding` gives the recognized file encoding. For example, `UD-Q8_K_XL` becomes `Q8_K_XL`. These are filename hints. The extractor does not inspect tensor headers. Model configuration fields such as `quantization.method` and `quantization.algorithm` keep the publisher's values.
+
+The subpath exports the literal types `SafetensorsDtype` and `GgufFileEncoding` and their Zod Mini schemas. Use `safetensorsDtypeSchema.safeParse(value)` to validate input, or `toJSONSchema(ggufFileEncodingSchema)` from `zod/mini` to obtain a portable JSON Schema enum.
+
 Requests are anonymous unless the caller supplies `env.HF_TOKEN`. For a public gated repository, metadata remains available when access to individual files is restricted. The adapter accepts `fetch`, `signal`, and `timeoutMs` (default 20000). Errors expose a `HuggingFaceError.code`.

@@ -14,6 +14,13 @@ import {
 export { HuggingFaceError, type HuggingFaceErrorCode, type ExtractHuggingFaceOptions } from './hub'
 export type { BaseModel, DatasetMetadata, ModelMetadata, ModelVariant } from './metadata'
 
+export {
+  safetensorsDtypeSchema,
+  ggufFileEncodingSchema,
+  type SafetensorsDtype,
+  type GgufFileEncoding,
+} from './precision'
+
 interface Repository {
   id: string
   canonicalUrl: string
