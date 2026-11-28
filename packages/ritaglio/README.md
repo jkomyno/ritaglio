@@ -1,6 +1,21 @@
 # Ritaglio
 
-Extract public X posts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown through separate ESM imports.
+Extract public web articles, X posts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown through separate ESM imports.
+
+## Web articles
+
+```ts
+import { extractArticle } from 'ritaglio/article'
+
+const article = await extractArticle('https://research.google/blog/supercharging-transformer-residual-connections/')
+console.log(article.title, article.markdown, article.links, article.images)
+```
+
+Pass the URL of a public HTML article. Markdown keeps headings, code blocks, links, images, captions, lists, tables, and available TeX annotations in reading order. Links and images resolve against the page's URL or its HTML base URL. Labeled inline SVG diagrams link back to their location in the page. The extractor reads the publisher's HTML and works without a browser or JavaScript execution.
+
+The default `feed: 'auto'` tries an advertised RSS or Atom feed when the extracted body is shorter than 320 Markdown characters. Use `feed: 'prefer'` to check the feed first after discovery, or `feed: 'off'` for page-only extraction. The entry URL must match the requested, redirected, or canonical article URL. RSS full content and embedded Atom HTML/XHTML are eligible. A summary-only entry falls back to the page. The result reports `source` (`'page'` or `'feed'`) and the discovered `feedUrl` when present.
+
+Options include an injectable `fetch`, an `AbortSignal`, and a total `timeoutMs` (default 20000). Each downloaded document has an 8 MiB limit. Failures throw an `ArticleError` with a machine-readable `code`.
 
 ## X posts, articles, and threads
 
