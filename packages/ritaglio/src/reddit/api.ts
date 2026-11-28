@@ -1,7 +1,11 @@
+import { asRecord } from '../internal/record'
 import { fetchSameOrigin } from '../internal/request'
 import { readBoundedText } from '../internal/text'
 
+export type RedditSource = 'reddit' | 'arctic-shift'
+
 export interface ExtractRedditOptions {
+  source?: RedditSource
   env?: { readonly REDDIT_ACCESS_TOKEN?: string | undefined } | Readonly<Record<string, string | undefined>>
   fetch?: (url: string, init?: RequestInit) => Promise<Response>
   signal?: AbortSignal
@@ -47,9 +51,19 @@ export function postId(input: string): string {
   throw new RedditError('invalid_url', 'Expected a Reddit post permalink or redd.it post URL.')
 }
 
-export async function readPost(id: string, options: ExtractRedditOptions, signal: AbortSignal): Promise<unknown> {
-  const token = options.env?.REDDIT_ACCESS_TOKEN
-  const origin = token ? 'https://oauth.reddit.com' : 'https://www.reddit.com'
+export async function readPost(
+  id: string,
+  options: ExtractRedditOptions,
+  signal: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const archive = options.source === 'arctic-shift'
+  const provider = archive ? 'Arctic Shift' : 'Reddit'
+  const token = archive ? undefined : options.env?.REDDIT_ACCESS_TOKEN
+  const origin = archive
+    ? 'https://arctic-shift.photon-reddit.com'
+    : token
+      ? 'https://oauth.reddit.com'
+      : 'https://www.reddit.com'
   const headers = new Headers({
     Accept: 'application/json',
     'User-Agent': 'ritaglio/0.1 (+https://github.com/jkomyno/ritaglio)',
@@ -59,36 +73,63 @@ export async function readPost(id: string, options: ExtractRedditOptions, signal
     headers.set('Authorization', 'Bearer ' + token)
   }
 
-  const endpoint = token ? '/api/info/' : '/api/info.json'
+  const endpoint = archive
+    ? '/api/posts/ids?ids=' + id + '&md2html=true'
+    : (token ? '/api/info/' : '/api/info.json') + '?raw_json=1&id=t3_' + id
   const response = await fetchSameOrigin(
     origin,
-    endpoint + '?raw_json=1&id=t3_' + id,
+    endpoint,
     options.fetch ?? fetch,
     { headers, signal, credentials: 'omit' },
-    () => new RedditError('upstream_failure', 'Unexpected Reddit redirect.'),
+    () => new RedditError('upstream_failure', 'Unexpected ' + provider + ' redirect.'),
   )
 
   if (response.status === 401 || response.status === 403) {
-    throw new RedditError('unauthorized', 'Reddit denied access (HTTP ' + response.status + ').')
+    throw new RedditError('unauthorized', provider + ' denied access (HTTP ' + response.status + ').')
   }
 
   if (response.status === 429) {
-    throw new RedditError('rate_limited', 'Reddit rate limited the request.')
+    throw new RedditError('rate_limited', provider + ' rate limited the request.')
   }
 
   if (response.status === 404 || response.status === 410) {
-    throw new RedditError('post_unavailable', 'Reddit could not find the post.')
+    throw new RedditError('post_unavailable', provider + ' could not find the post.')
   }
 
   if (!response.ok || !response.body) {
-    throw new RedditError('upstream_failure', 'Reddit returned HTTP ' + response.status)
+    throw new RedditError('upstream_failure', provider + ' returned HTTP ' + response.status)
   }
 
   const body = await readBoundedText(
     response.body,
     2 * 1024 * 1024,
-    () => new RedditError('response_too_large', 'Reddit response exceeds 2 MiB.'),
+    () => new RedditError('response_too_large', provider + ' response exceeds 2 MiB.'),
   )
+  const document = asRecord(JSON.parse(body))
+  const entries = archive ? document?.data : document?.kind === 'Listing' && asRecord(document.data)?.children
 
-  return JSON.parse(body)
+  if (!Array.isArray(entries)) {
+    throw new RedditError('invalid_document', 'Invalid ' + provider + ' post listing.')
+  }
+
+  if (!entries.length) {
+    throw new RedditError('post_unavailable', provider + ' returned no post.')
+  }
+
+  for (const entry of entries) {
+    const record = asRecord(entry)
+    const post = archive ? record : record?.kind === 't3' && asRecord(record.data)
+
+    if (post && post.id === id) {
+      const { _meta: archiveMetadata } = post
+
+      if (archive && asRecord(archiveMetadata)?.was_deleted_later === true) {
+        throw new RedditError('post_unavailable', 'The archived post was subsequently deleted.')
+      }
+
+      return post
+    }
+  }
+
+  throw new RedditError('invalid_document', provider + ' returned a different post.')
 }

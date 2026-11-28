@@ -35,6 +35,7 @@ test('preserves source Markdown exactly and identifies the same post from a shor
 
   expect(post).toMatchObject({
     id: 'abc123',
+    source: 'reddit',
     canonicalUrl: url,
     body: benchmark,
     kind: 'self',
@@ -138,4 +139,43 @@ test.each([
       (e: unknown) => e,
     ),
   ).toMatchObject({ code })
+})
+
+test('reads a public archive record with its rendered links and keeps Reddit credentials on Reddit', async () => {
+  const target = 'https://example.org/paper'
+  const result = await extractReddit(short, {
+    source: 'arctic-shift',
+    env: { REDDIT_ACCESS_TOKEN: 'fixture' },
+    fetch: async (input, init) => {
+      const requestUrl = new URL(input)
+
+      expect(requestUrl.origin + requestUrl.pathname).toBe('https://arctic-shift.photon-reddit.com/api/posts/ids')
+      expect(requestUrl.searchParams.get('ids')).toBe('abc123')
+      expect(requestUrl.searchParams.get('md2html')).toBe('true')
+      expect(new Headers(init?.headers).has('authorization')).toBe(false)
+      return Response.json({
+        data: [{ ...base, selftext: '[Paper](' + target + ')', selftext_html: '<a href="' + target + '">Paper</a>' }],
+      })
+    },
+  })
+
+  expect(result).toMatchObject({
+    source: 'arctic-shift',
+    canonicalUrl: url,
+    links: [target],
+    body: '[Paper](' + target + ')',
+  })
+})
+
+test.each([
+  [{ data: [] }, 'post_unavailable'],
+  [{ data: [{ ...base, id: 'different' }] }, 'invalid_document'],
+  [{ data: [{ ...base, _meta: { was_deleted_later: true } }] }, 'post_unavailable'],
+  [{ data: [{ ...base, removed_by_category: 'automod_filtered' }] }, 'post_unavailable'],
+  [{ data: [{ ...base, subreddit_type: undefined }] }, 'post_unavailable'],
+  [payload(), 'invalid_document'],
+])('handles missing, mismatched and unavailable archive records %#', async (document, code) => {
+  const result = extractReddit(short, { source: 'arctic-shift', fetch: from(document) })
+
+  expect(await result.catch((e: unknown) => e)).toMatchObject({ code })
 })

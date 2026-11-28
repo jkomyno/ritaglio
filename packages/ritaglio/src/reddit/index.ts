@@ -1,11 +1,11 @@
 import { DomUtils, parseDocument } from 'htmlparser2'
 import { escapeMarkdown, formatDestination } from '../internal/markdown'
-import { asRecord } from '../internal/record'
-import { permalink, postId, readPost, RedditError, type ExtractRedditOptions } from './api'
+import { permalink, postId, readPost, RedditError, type ExtractRedditOptions, type RedditSource } from './api'
 
-export { RedditError, type ExtractRedditOptions, type RedditErrorCode } from './api'
+export { RedditError, type ExtractRedditOptions, type RedditErrorCode, type RedditSource } from './api'
 
 export interface RedditExtraction {
+  source: RedditSource
   id: string
   subreddit: string
   author?: string
@@ -28,25 +28,16 @@ function webLink(value: unknown, base?: string): string | undefined {
   return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : undefined
 }
 
-function submission(listing: unknown, id: string, authenticated: boolean): RedditExtraction {
-  const data = asRecord(listing)
-  const children = asRecord(data?.data)?.children
-
-  if (data?.kind !== 'Listing' || !Array.isArray(children)) {
-    throw new RedditError('invalid_document', 'Expected a Reddit post listing.')
-  }
-
-  if (!children.length) {
-    throw new RedditError('post_unavailable', 'Reddit returned no post.')
-  }
-
-  const child = children.map(asRecord).find((n) => n?.kind === 't3' && asRecord(n.data)?.id === id)
-  const post = asRecord(child?.data)
-  const path = typeof post?.permalink === 'string' && permalink.exec(post.permalink)
-  const subreddit = post?.subreddit
+function submission(
+  post: Record<string, unknown>,
+  id: string,
+  source: RedditSource,
+  requireVisibility: boolean,
+): RedditExtraction {
+  const path = typeof post.permalink === 'string' && permalink.exec(post.permalink)
+  const subreddit = post.subreddit
 
   if (
-    !post ||
     !path ||
     path[2] !== id ||
     typeof subreddit !== 'string' ||
@@ -63,7 +54,7 @@ function submission(listing: unknown, id: string, authenticated: boolean): Reddi
     post.removed_by_category ||
     post.selftext.trim() === '[removed]' ||
     post.selftext.trim() === '[deleted]' ||
-    ((authenticated || post.subreddit_type !== undefined) &&
+    ((requireVisibility || post.subreddit_type !== undefined) &&
       !['public', 'restricted'].includes(String(post.subreddit_type)))
   ) {
     throw new RedditError('post_unavailable', 'Expected an available public post.')
@@ -101,6 +92,7 @@ function submission(listing: unknown, id: string, authenticated: boolean): Reddi
       .join('\n\n') + '\n'
 
   return {
+    source,
     id,
     subreddit,
     author: typeof post.author === 'string' && post.author !== '[deleted]' ? post.author : undefined,
@@ -122,10 +114,11 @@ export async function extractReddit(url: string, options: ExtractRedditOptions =
   signal.throwIfAborted()
 
   try {
-    const listing = await readPost(id, options, signal)
+    const source = options.source ?? 'reddit'
+    const post = await readPost(id, options, signal)
 
     signal.throwIfAborted()
-    return submission(listing, id, !!options.env?.REDDIT_ACCESS_TOKEN)
+    return submission(post, id, source, source === 'arctic-shift' || !!options.env?.REDDIT_ACCESS_TOKEN)
   } catch (error) {
     options.signal?.throwIfAborted()
 
