@@ -2,7 +2,7 @@
   "name": "ritaglio",
   "version": "0.1.0",
   "type": "module",
-  "description": "Extract X posts, arXiv papers, and public GitHub repositories as Markdown.",
+  "description": "Extract X posts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown.",
   "license": "MIT",
   "author": {
     "name": "Alberto Schiabel",
@@ -43,6 +43,13 @@
         "@ritaglio/source": "./src/github/index.ts",
         "types": "./build/github.d.mts",
         "default": "./build/github.mjs"
+      }
+    },
+    "./huggingface": {
+      "import": {
+        "@ritaglio/source": "./src/huggingface/index.ts",
+        "types": "./build/huggingface.d.mts",
+        "default": "./build/huggingface.mjs"
       }
     }
   },

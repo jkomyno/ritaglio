@@ -5,7 +5,12 @@ import type { UserConfig } from 'tsdown'
  * Package-specific options can be overridden by extending this config.
  */
 export const baseConfig = {
-  entry: { x: 'src/x/index.ts', arxiv: 'src/arxiv/index.ts', github: 'src/github/index.ts' },
+  entry: {
+    x: 'src/x/index.ts',
+    arxiv: 'src/arxiv/index.ts',
+    github: 'src/github/index.ts',
+    huggingface: 'src/huggingface/index.ts',
+  },
   outDir: 'build',
 
   outExtensions: () => ({ js: '.mjs', dts: '.d.mts' }),
@@ -22,7 +27,7 @@ export const baseConfig = {
 
   // Built-in validation tools
   attw: {
-    entrypoints: ['./x', './arxiv', './github'],
+    entrypoints: ['./x', './arxiv', './github', './huggingface'],
     enabled: true,
     level: 'error',
     profile: 'esm-only',

@@ -1,6 +1,6 @@
 # Ritaglio
 
-Extract public X posts, arXiv papers, and GitHub repository READMEs as Markdown through separate ESM imports.
+Extract public X posts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown through separate ESM imports.
 
 ## X posts, articles, and threads
 
@@ -60,3 +60,35 @@ const authenticated = await extractGitHub('https://github.com/jkomyno/esmwell', 
 Pass a public repository root URL. The result includes its description, topics, star count, default branch, current commit SHA, and README rendered as Markdown. Use `canonicalUrl` for the search result and `readme.sourceUrl` to cite the file at that commit. Relative links and images resolve from the README’s directory within that revision. `links` contains unique HTTP(S) hyperlink destinations and `readme.images` lists image URLs.
 
 A repository with commits and no README returns metadata and `readme: undefined`. An empty repository raises `GitHubError` with code `empty_repository`. Requests are anonymous by default. The adapter reads `GH_TOKEN` only from the supplied `env` object and accepts an injectable `fetch`, an abort `signal`, and a total `timeoutMs` (default 20000).
+
+## Hugging Face models and datasets
+
+```ts
+import { extractHuggingFace } from 'ritaglio/huggingface'
+
+const encoder = await extractHuggingFace('https://huggingface.co/jkomyno/minilmv2-l6-h384-ner-en-it-q8', {
+  env: { HF_TOKEN: process.env.HF_TOKEN },
+})
+
+if (encoder.kind === 'model') {
+  console.log(encoder.model.architectures, encoder.model.quantization, encoder.model.variants)
+}
+
+const corpus = await extractHuggingFace('https://huggingface.co/datasets/HuggingFaceFW/fineweb')
+if (corpus.kind === 'dataset') {
+  console.log(corpus.dataset.configurations, corpus.revisionBytes, corpus.card?.sourceUrl)
+}
+```
+
+Pass a public model or dataset root URL. The adapter resolves the current revision, or a supplied `revision` (branch, tag, or commit), then reads the card, model configuration when available, and root tree size at the resolved SHA. `markdown` includes searchable metadata and the card body. `card.markdown` preserves the author's Markdown and relative references. Use `card.sourceUrl` for the original file and `cardData` for the Hub's parsed front matter.
+
+| Field                    | What it measures                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `revisionBytes`          | Total file size in bytes at the pinned revision, including all formats and variants.                                                                                                                   |
+| `usedStorageBytes`       | Storage usage reported by the Hub for the repository as a whole.                                                                                                                                       |
+| `model.variants`         | Weight-format files, grouped by shard filename where applicable, with pinned file URLs, byte counts, and GGUF quantization labels when present in filenames. A variant's bytes cover its listed files. |
+| `model.parameters`       | Parameter counts reported by the Hub's Safetensors or GGUF metadata, including the Safetensors breakdown by dtype when available. Missing counts stay absent.                                          |
+| `model.baseModels`       | Upstream models and relationships declared by the card or Hub tags, such as `finetune` and `quantized`.                                                                                                |
+| `dataset.configurations` | Named configurations and splits declared by the dataset card. Extraction reads metadata without downloading dataset shards or model weights.                                                           |
+
+Requests are anonymous unless the caller supplies `env.HF_TOKEN`. For a public gated repository, metadata remains available when access to individual files is restricted. The adapter accepts `fetch`, `signal`, and `timeoutMs` (default 20000). Errors expose a `HuggingFaceError.code`.

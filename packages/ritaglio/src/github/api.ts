@@ -1,3 +1,4 @@
+import { fetchSameOrigin } from '../internal/request'
 import { readBoundedText } from '../internal/text'
 
 export type GitHubErrorCode =
@@ -63,64 +64,46 @@ export function apiClient(options: ExtractGitHubOptions, signal: AbortSignal) {
       headers.set('Authorization', 'Bearer ' + options.env.GH_TOKEN)
     }
 
-    let url = new URL(path, 'https://api.github.com')
+    const response = await fetchSameOrigin(
+      'https://api.github.com',
+      path,
+      options.fetch ?? fetch,
+      { headers, signal },
+      () => new GitHubError('upstream_failure', 'Could not follow the repository redirect.'),
+    )
 
-    for (let hop = 0; hop <= 3; hop++) {
-      // eslint-disable-next-line no-await-in-loop -- A rename can only be followed after checking the redirect destination.
-      const response = await (options.fetch ?? fetch)(url.href, { headers, signal, redirect: 'manual' })
-
-      if (!response.ok && response.body) {
-        // eslint-disable-next-line no-await-in-loop -- Release the previous response before following a rename.
-        await response.body.cancel()
-      }
-
-      if ([301, 302, 307, 308].includes(response.status)) {
-        const location = response.headers.get('location')
-        const next = location && URL.canParse(location, url) ? new URL(location, url) : undefined
-
-        if (!next || next.origin !== 'https://api.github.com' || next.username || next.password) {
-          throw new GitHubError('upstream_failure', 'Unexpected GitHub API redirect.')
-        }
-
-        url = next
-        continue
-      }
-
-      if (resource === 'readme' && response.status === 404) {
-        return undefined
-      }
-
-      if (response.status === 404) {
-        throw new GitHubError('repository_unavailable', 'The public repository or its default branch is unavailable.')
-      }
-
-      if (resource === 'commit' && response.status === 409) {
-        throw new GitHubError('empty_repository', 'The repository has no commits.')
-      }
-
-      if (
-        response.status === 429 ||
-        (response.status === 403 &&
-          (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after')))
-      ) {
-        throw new GitHubError('rate_limited', 'GitHub rate limited the request.')
-      }
-
-      if (response.status === 401 || response.status === 403) {
-        throw new GitHubError('unauthorized', 'GitHub denied access.')
-      }
-
-      if (!response.ok || !response.body) {
-        throw new GitHubError('upstream_failure', 'GitHub returned HTTP ' + response.status)
-      }
-
-      return readBoundedText(
-        response.body,
-        8 * 1024 * 1024,
-        () => new GitHubError('response_too_large', 'GitHub response exceeds the document size limit.'),
-      )
+    if (resource === 'readme' && response.status === 404) {
+      return undefined
     }
 
-    throw new GitHubError('upstream_failure', 'Too many GitHub API redirects.')
+    if (response.status === 404) {
+      throw new GitHubError('repository_unavailable', 'The public repository or its default branch is unavailable.')
+    }
+
+    if (resource === 'commit' && response.status === 409) {
+      throw new GitHubError('empty_repository', 'The repository has no commits.')
+    }
+
+    if (
+      response.status === 429 ||
+      (response.status === 403 &&
+        (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after')))
+    ) {
+      throw new GitHubError('rate_limited', 'GitHub rate limited the request.')
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      throw new GitHubError('unauthorized', 'GitHub denied access.')
+    }
+
+    if (!response.ok || !response.body) {
+      throw new GitHubError('upstream_failure', 'GitHub returned HTTP ' + response.status)
+    }
+
+    return readBoundedText(
+      response.body,
+      8 * 1024 * 1024,
+      () => new GitHubError('response_too_large', 'GitHub response exceeds the document size limit.'),
+    )
   }
 }
