@@ -163,10 +163,12 @@ function renderInline(text: string, spans: XInlineSpan[]): string {
   let output = ''
   let wrappers: string[] = []
 
+  const italic = italicWrapper(text, spans)
+
   for (const segment of partitionSpannedText(text, spans)) {
     const nextWrappers = [
       ...(segment.marks.has('bold') ? ['bold'] : []),
-      ...(segment.marks.has('italic') ? ['italic'] : []),
+      ...(segment.marks.has('italic') ? [italic] : []),
       ...(segment.url ? [`link:${segment.url}`] : []),
     ]
     const shared = commonPrefixLength(wrappers, nextWrappers)
@@ -202,6 +204,23 @@ function renderInline(text: string, spans: XInlineSpan[]): string {
   return output
 }
 
+// An underscore within a word is literal. With mixed strong and emphasis ranges,
+// adjacent asterisks can also merge into one delimiter run.
+function italicWrapper(text: string, spans: XInlineSpan[]): string {
+  const insideWord = (offset: number) =>
+    /[\p{L}\p{N}\p{M}]$/u.test(text.slice(Math.max(0, offset - 2), offset)) &&
+    /^[\p{L}\p{N}\p{M}]/u.test(text.slice(offset, offset + 2))
+  const intraword = spans.some(
+    (span) => span.marks?.includes('italic') && (insideWord(span.offset) || insideWord(span.offset + span.length)),
+  )
+
+  if (!intraword) {
+    return '_'
+  }
+
+  return spans.some((span) => span.marks?.includes('bold')) ? '<em>' : '*'
+}
+
 function commonPrefixLength(left: string[], right: string[]): number {
   let index = 0
 
@@ -217,8 +236,8 @@ function openWrapper(wrapper: string): string {
     return '**'
   }
 
-  if (wrapper === 'italic') {
-    return '*'
+  if (wrapper === '*' || wrapper === '_' || wrapper === '<em>') {
+    return wrapper
   }
 
   return '['
@@ -229,8 +248,12 @@ function closeWrapper(wrapper: string): string {
     return '**'
   }
 
-  if (wrapper === 'italic') {
-    return '*'
+  if (wrapper === '*' || wrapper === '_') {
+    return wrapper
+  }
+
+  if (wrapper === '<em>') {
+    return '</em>'
   }
 
   return `](${formatDestination(wrapper.slice('link:'.length))})`

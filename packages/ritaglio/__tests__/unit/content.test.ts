@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { parseAST } from 'md4x/napi'
+import { parseAST, renderToHtml } from 'md4x/napi'
 import { extractX } from 'ritaglio/x'
 
 const root = 'https://x.com/writer/status/123'
@@ -109,7 +109,7 @@ test('preserves article block order, inline styles, code fences, embedded posts 
   expect(posts[0]?.kind).toBe('article')
   expect(posts[0]?.media.map((media) => media.type)).toEqual(['image', 'video'])
   expect(markdown).toContain(
-    '# Field notes\n\nBy writer (@writer)\n\n![Image](<https://cdn.example/cover.jpg>)\n\n## Tools\n\nVisit *[docs](<https://example.org/docs>)*\n\n[Video](<https://cdn.example/high.mp4>)\n\n````\nbefore ``` after\n````\n\n[https://x.com/i/status/45](<https://x.com/i/status/45>)',
+    '# Field notes\n\nBy writer (@writer)\n\n![Image](<https://cdn.example/cover.jpg>)\n\n## Tools\n\nVisit _[docs](<https://example.org/docs>)_\n\n[Video](<https://cdn.example/high.mp4>)\n\n````\nbefore ``` after\n````\n\n[https://x.com/i/status/45](<https://x.com/i/status/45>)',
   )
   expect(markdown).not.toContain('preview')
 })
@@ -134,4 +134,19 @@ test('preserves word-internal emphasis in a Markdown reader', async () => {
   })
 
   expect(parseAST(markdown).nodes[0]).toEqual(['p', {}, 'a', ['em', {}, 'bc'], 'd'])
+})
+
+test('preserves crossing strong and word-internal emphasis ranges', async () => {
+  const { markdown } = await extract({
+    is_note_tweet: true,
+    raw_text: {
+      text: 'abcd',
+      facets: [
+        { type: 'italic', indices: [1, 3] },
+        { type: 'bold', indices: [2, 4] },
+      ],
+    },
+  })
+
+  expect(renderToHtml(markdown)).toContain('<p>a<em>b</em><strong><em>c</em>d</strong></p>')
 })
