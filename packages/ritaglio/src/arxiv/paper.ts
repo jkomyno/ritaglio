@@ -45,7 +45,7 @@ export function renderPaper(
   const formulas: ArxivFormula[] = []
   const links = new Set<string>()
 
-  function render(node: Child, section?: string): string {
+  function render(node: Child, section?: string, equationCell = false): string {
     if (node.type === ElementType.Text) {
       return escapeProse(node.data.replace(/\s+/gu, ' '))
     }
@@ -69,13 +69,17 @@ export function renderPaper(
       section = attrs.id
     }
 
+    if (tag === 'td') {
+      equationCell = classes.includes('ltx_eqn_cell')
+    }
+
     if (tag === 'math') {
       const annotation = DomUtils.findOne(
         (item) => item.name === 'annotation' && item.attribs.encoding === 'application/x-tex',
         node.children,
       )
       const tex = (annotation && DomUtils.textContent(annotation).trim()) || attrs.alttext?.trim()
-      const display = attrs.display === 'block'
+      const display = attrs.display === 'block' || equationCell
       const fragment = attrs.id || section
       const sourceUrl = fragment ? htmlUrl + '#' + encodeURIComponent(fragment) : htmlUrl
       const markdownTex = markdownMath(node, tex)
@@ -124,13 +128,13 @@ export function renderPaper(
       const marker = tag === 'ol' ? '1. ' : '- '
       const items = node.children.filter((child) => child.type === ElementType.Tag && child.name === 'li')
 
-      return '\n\n' + items.map((child) => marker + render(child, section).trim()).join('\n') + '\n\n'
+      return '\n\n' + items.map((child) => marker + render(child, section, equationCell).trim()).join('\n') + '\n\n'
     }
 
     let inner = ''
 
     for (const child of node.children) {
-      inner = joinInline(inner, render(child, section))
+      inner = joinInline(inner, render(child, section, equationCell))
     }
 
     if (!inner.trim()) {

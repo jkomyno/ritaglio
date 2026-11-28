@@ -14,7 +14,7 @@ const standard = new Set(
     'big Big bigg Bigg bigl bigr Bigl Bigr dots ldots cdots ell nabla lfloor rceil lceil rfloor partial approx sim quad qquad displaystyle textstyle scriptstyle scriptscriptstyle ' +
     'pm mp langle rangle wp neg rightarrow leftarrow leftrightarrow Rightarrow Leftarrow Leftrightarrow triangleq mid vec dot vee wedge sqcup sqcap bot top ' +
     'smallsetminus setminus cup cap not mapsto sharp stackrel overset underset triangle varnothing emptyset llbracket rrbracket equiv bowtie bigwedge bigvee dim check ' +
-    'sqsubseteq sqsupseteq bar arg land lor sin cos tan lVert rVert vert Vert mathbin colon hspace phantom mathstrut'
+    'sqsubseteq sqsupseteq bar arg land lor sin cos tan lVert rVert vert Vert mathbin colon hspace phantom mathstrut triangleright star dagger tilde'
   ).split(/\s+/),
 )
 
@@ -93,6 +93,9 @@ const symbols: Record<string, string> = {
   ' ': '\\;',
   '′': '\\prime',
   '″': '\\prime\\prime',
+  '⊳': '\\triangleright',
+  '⋆': '\\star',
+  '†': '\\dagger',
   '⊥': '\\bot',
   '⊤': '\\top',
   '△': '\\triangle',

@@ -52,4 +52,4 @@ mise exec -- pnpm build
 mise exec -- pnpm --filter ritaglio exec node --input-type=module -e "import { extractX } from 'ritaglio/x'; console.log((await extractX('https://x.com/composio/status/2125633766869913685')).markdown)"
 ```
 
-Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples and three arXiv papers. Live requests use FxEmbed and arXiv. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.
+Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples and five arXiv papers. Live requests use FxEmbed and arXiv. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.

@@ -28,12 +28,29 @@ const papers = [
     section: 'Abstract Inductive Invariants',
     tex: '\\lfp',
   },
+  {
+    id: '2611.33896v1',
+    path: 'pdf',
+    count: 789,
+    title: 'Looped Models are Fast Multi-Token Predictors',
+    author: 'Suleymanzade, Ayhan',
+    section: 'Floodgates',
+    tex: '\\mathsf{loop}',
+  },
+  {
+    id: '2404.02258v1',
+    count: 74,
+    title: 'Mixture-of-Depths: Dynamically allocating compute in transformer-based language models',
+    author: 'Raposo, David',
+    section: 'Implementing Mixture-of-Depths Transformers',
+    tex: '\\begin{cases}',
+  },
 ]
 
 test.each(papers)(
   'extracts $id with a citable display equation',
-  async ({ id, title, author, section, tex, count }) => {
-    const paper = await extractArxiv('https://arxiv.org/abs/' + id)
+  async ({ id, title, author, section, tex, count, path = 'abs' }) => {
+    const paper = await extractArxiv('https://arxiv.org/' + path + '/' + id)
 
     expect(paper.format).toBe('html')
     expect(paper.title).toBe(title)

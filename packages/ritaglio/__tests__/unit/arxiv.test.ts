@@ -213,3 +213,19 @@ test('keeps the stack of a binomial coefficient when the source command needs a 
 
   expect(renderMarkdownMath(paper.markdown)).toEqual([{ tex: '( \\genfrac{}{}{0pt}{}{n}{k} )', display: false }])
 })
+
+test('renders MathML algorithm symbols and preserves equation-table display mode', async () => {
+  const symbols = '<math alttext="\\local"><msup><mi>M</mi><mo>⋆</mo></msup><mo>⊳</mo><mo>†</mo></math>'
+  const math = '<math display="inline" alttext="x"></math>'
+  const row = '<tr><td class="ltx_eqn_cell"><span>' + math + '</span></td><td>' + math + '</td></tr>'
+  const article = '<article class="ltx_document"><p>' + symbols + '</p><table>' + row + '</table></article>'
+  const paper = await extractArxiv(abstractUrl, {
+    fetch: async (url) => html(url === abstractUrl ? meta + link : article),
+  })
+
+  expect(renderMarkdownMath(paper.markdown)).toEqual([
+    { tex: '{M}^{\\star} \\triangleright \\dagger', display: false },
+    { tex: 'x', display: true },
+    { tex: 'x', display: false },
+  ])
+})
