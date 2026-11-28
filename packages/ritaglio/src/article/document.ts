@@ -1,19 +1,10 @@
+import { webUrl } from '../internal/url'
 import { DomUtils, ElementType, parseDocument } from 'htmlparser2'
 
 import { articleMetadata, pageEntity, type ArticleMetadata } from './metadata'
 
 export type Element = NonNullable<ReturnType<typeof DomUtils.findOne>>
 export type Child = Element['children'][number]
-
-export function webUrl(raw: string | undefined, base?: string): string | undefined {
-  if (!raw?.trim() || !URL.canParse(raw, base)) {
-    return undefined
-  }
-
-  const url = new URL(raw, base)
-
-  return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : undefined
-}
 
 const excluded = new Set([
   'nav',
@@ -29,7 +20,7 @@ const excluded = new Set([
   'head',
 ])
 const clutter =
-  /(?:^|\s)(?:toc|sidebar|quicklinks|related-posts|share-buttons|social-share|image-modal|blog-labels|sr-only|visually-hidden|code-toolbar-buttons|linenos?|linenodiv)(?:$|\s)/i
+  /(?:^|\s)(?:ad-slot|advertisement|cookie-banner|toc|sidebar|quicklinks|related-posts|share-buttons|social-share|image-modal|blog-labels|sr-only|visually-hidden|code-toolbar-buttons|linenos?|linenodiv)(?:$|\s)/i
 
 export function omit(node: Element): boolean {
   const a = node.attribs
@@ -228,6 +219,7 @@ export function parsePage(html: string, url: string): Page {
       entity,
       DomUtils.findOne((n) => n.name === 'html', doc.children)?.attribs.lang,
       byline,
+      base,
     ),
     nodes,
     title,

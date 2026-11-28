@@ -25,17 +25,23 @@ test('preserves source Markdown exactly and identifies the same post from a shor
     fetch: async (input, init) => {
       const request = new URL(input)
 
-      expect(request.origin).toBe('https://www.reddit.com')
-      expect(request.searchParams.get('id')).toBe('t3_abc123')
-      expect(request.searchParams.get('raw_json')).toBe('1')
+      expect(request.origin + request.pathname).toBe('https://arctic-shift.photon-reddit.com/api/posts/ids')
+      expect(request.searchParams.get('ids')).toBe('abc123')
+      expect(request.searchParams.get('md2html')).toBe('true')
       expect(new Headers(init?.headers).has('authorization')).toBe(false)
-      return Response.json(payload())
+      return Response.json({
+        data: [
+          { ...base, created_utc: 0, thumbnail: 'self', selftext_html: '<p>Run the <strong>benchmark</strong>.</p>' },
+        ],
+      })
     },
   })
 
   expect(post).toMatchObject({
     id: 'abc123',
-    source: 'reddit',
+    source: 'arctic-shift',
+    publishedAt: '1970-01-01T00:00:00.000Z',
+    description: 'Run the benchmark.',
     canonicalUrl: url,
     body: benchmark,
     kind: 'self',
@@ -43,6 +49,7 @@ test('preserves source Markdown exactly and identifies the same post from a shor
     links: [],
   })
   expect(post.markdown).toBe('# Results\n\n' + benchmark + '\n')
+  expect(post.thumbnailUrl).toBeUndefined()
   expect(post.destinationUrl).toBeUndefined()
 })
 
@@ -50,11 +57,13 @@ test('keeps the submission destination and links in its attached text, including
   const dest = 'https://example.org/demo.mp4'
   const paper = 'https://example.org/paper?a=1&b=2'
   const post = await extractReddit(url, {
+    source: 'reddit',
     fetch: from(
       payload({
         is_self: false,
         url: 'https://example.org/old',
         url_overridden_by_dest: dest,
+        thumbnail: 'https://example.org/poster.jpg',
         selftext: 'Read the [paper](' + paper + ').',
         selftext_html:
           '<p><a href="https://example.org/paper?a=1&amp;b=2">paper</a><a href="' +
@@ -64,11 +73,20 @@ test('keeps the submission destination and links in its attached text, including
     ),
   })
 
-  expect(post).toMatchObject({ kind: 'link', canonicalUrl: url, destinationUrl: dest, links: [dest, paper] })
+  expect(post).toMatchObject({
+    kind: 'link',
+    canonicalUrl: url,
+    thumbnailUrl: 'https://example.org/poster.jpg',
+    destinationUrl: dest,
+    links: [dest, paper],
+  })
   expect(post.markdown).toContain('Read the [paper](' + paper + ').')
   expect(post.markdown).toContain('[Linked post](<' + dest + '>)')
 
-  const linkOnly = await extractReddit(url, { fetch: from(payload({ is_self: false, selftext: '', url: paper })) })
+  const linkOnly = await extractReddit(url, {
+    source: 'reddit',
+    fetch: from(payload({ is_self: false, selftext: '', url: paper })),
+  })
 
   expect(linkOnly.markdown).toBe('# Results\n\n[Linked post](<' + paper + '>)\n')
 })
@@ -92,7 +110,7 @@ test('sends a supplied bearer token only to the Reddit OAuth API', async () => {
 
 test('accepts historical anonymous listings without subreddit visibility and fails closed for credentialed reads', async () => {
   const fetch = from(payload({ subreddit_type: undefined, author: '[deleted]' }))
-  const post = await extractReddit(short, { fetch })
+  const post = await extractReddit(short, { source: 'reddit', fetch })
 
   expect(post.author).toBeUndefined()
   expect(post.body).toBe(benchmark)
@@ -124,7 +142,9 @@ test.each([
   [payload({ subreddit_type: 'private' }), 'post_unavailable'],
   [{ kind: 'Listing', data: { children: [] } }, 'post_unavailable'],
 ])('handles missing or inconsistent submission data %#', async (value, code) => {
-  expect(await extractReddit(url, { fetch: from(value) }).catch((e: unknown) => e)).toMatchObject({ code })
+  expect(await extractReddit(url, { source: 'reddit', fetch: from(value) }).catch((e: unknown) => e)).toMatchObject({
+    code,
+  })
 })
 
 test.each([

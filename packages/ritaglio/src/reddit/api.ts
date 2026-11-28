@@ -53,10 +53,11 @@ export function postId(input: string): string {
 
 export async function readPost(
   id: string,
+  source: RedditSource,
   options: ExtractRedditOptions,
   signal: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  const archive = options.source === 'arctic-shift'
+  const archive = source === 'arctic-shift'
   const provider = archive ? 'Arctic Shift' : 'Reddit'
   const token = archive ? undefined : options.env?.REDDIT_ACCESS_TOKEN
   const origin = archive

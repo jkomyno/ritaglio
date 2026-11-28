@@ -1,4 +1,5 @@
 import { DomUtils } from 'htmlparser2'
+import { webUrl } from '../internal/url'
 import { asRecord } from '../internal/record'
 import type { Element } from './document'
 
@@ -7,6 +8,7 @@ export interface ArticleMetadata {
   publishedAt?: string
   language?: string
   description?: string
+  thumbnailUrl?: string
 }
 
 function text(value: unknown): string | undefined {
@@ -57,9 +59,16 @@ export function pageEntity(scripts: Element[], title: string, url: string): Page
 
     if (
       !types.some((type) =>
-        ['Article', 'NewsArticle', 'BlogPosting', 'TechArticle', 'ScholarlyArticle', 'Book', 'WebPage'].includes(
-          String(type),
-        ),
+        [
+          'Article',
+          'NewsArticle',
+          'BlogPosting',
+          'ReportageNewsArticle',
+          'TechArticle',
+          'ScholarlyArticle',
+          'Book',
+          'WebPage',
+        ].includes(String(type)),
       )
     ) {
       return false
@@ -87,6 +96,7 @@ export function articleMetadata(
   { entry, entries }: PageEntity,
   language: string | undefined,
   byline: string[],
+  base: string,
 ): ArticleMetadata {
   const meta = (key: string) =>
     head
@@ -112,6 +122,14 @@ export function articleMetadata(
 
   return {
     authors: [...new Set(byline.length ? byline : authors)],
+    thumbnailUrl: [
+      ...meta('og:image'),
+      ...meta('twitter:image'),
+      entry?.thumbnailUrl,
+      ...[entry?.image].flat().map((image) => asRecord(image)?.url ?? image),
+    ]
+      .map((raw) => webUrl(raw, base))
+      .find(Boolean),
     publishedAt: text(entry?.datePublished) ?? meta('article:published_time')[0],
     language: text(language) ?? text(entry?.inLanguage),
     description: meta('description')[0] ?? meta('og:description')[0] ?? text(entry?.description),

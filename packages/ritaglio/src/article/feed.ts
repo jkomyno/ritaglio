@@ -1,5 +1,6 @@
+import { webUrl } from '../internal/url'
 import { DomUtils, ElementType, parseDocument } from 'htmlparser2'
-import { webUrl, type Element } from './document'
+import { type Element } from './document'
 import { renderContent, type ArticleContent } from './markdown'
 
 function xmlBase(node: Element, documentUrl: string, fallback = documentUrl): string {

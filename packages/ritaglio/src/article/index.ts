@@ -1,6 +1,7 @@
+import { webUrl } from '../internal/url'
 import { escapeMarkdown } from '../internal/markdown'
 import { readBoundedText } from '../internal/text'
-import { parsePage, webUrl } from './document'
+import { parsePage } from './document'
 import { readEntry } from './feed'
 import { renderContent, type ArticleContent } from './markdown'
 
@@ -145,6 +146,7 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
       publishedAt: page.publishedAt,
       language: page.language,
       description: page.description,
+      thumbnailUrl: page.thumbnailUrl,
     }
   } catch (error) {
     options.signal?.throwIfAborted()

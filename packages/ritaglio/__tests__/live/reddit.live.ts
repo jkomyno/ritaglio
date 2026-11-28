@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { extractReddit } from 'ritaglio/reddit'
 
 const env = { REDDIT_ACCESS_TOKEN: process.env.REDDIT_ACCESS_TOKEN }
-describe.each(['arctic-shift', 'reddit'] as const)('%s submissions', (source) => {
-  const options = { source, env }
-  const live = test.skipIf(source === 'reddit' && !env.REDDIT_ACCESS_TOKEN)
+describe.each(['keyless', 'OAuth'] as const)('%s submissions', (mode) => {
+  const options = mode === 'OAuth' ? { env } : undefined
+  const live = test.skipIf(mode === 'OAuth' && !env.REDDIT_ACCESS_TOKEN)
 
   live(
     'keeps the TypeScript 7 announcement and its discussion separately addressable',

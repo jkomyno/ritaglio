@@ -1,3 +1,4 @@
+import { webUrl } from '../internal/url'
 import { DomUtils, parseDocument } from 'htmlparser2'
 import { escapeMarkdown, formatDestination } from '../internal/markdown'
 import { permalink, postId, readPost, RedditError, type ExtractRedditOptions, type RedditSource } from './api'
@@ -11,21 +12,14 @@ export interface RedditExtraction {
   author?: string
   canonicalUrl: string
   title: string
+  description?: string
+  thumbnailUrl?: string
+  publishedAt?: string
   kind: 'self' | 'link'
   body: string
   destinationUrl?: string
   links: string[]
   markdown: string
-}
-
-function webLink(value: unknown, base?: string): string | undefined {
-  if (typeof value !== 'string' || !value.trim() || !URL.canParse(value, base)) {
-    return undefined
-  }
-
-  const url = new URL(value, base)
-
-  return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : undefined
 }
 
 function submission(
@@ -61,7 +55,7 @@ function submission(
   }
 
   const canonicalUrl = 'https://www.reddit.com' + post.permalink
-  const destinationUrl = post.is_self ? undefined : webLink(post.url_overridden_by_dest ?? post.url)
+  const destinationUrl = post.is_self ? undefined : webUrl(post.url_overridden_by_dest ?? post.url)
 
   if (!post.is_self && !destinationUrl) {
     throw new RedditError('invalid_document', 'Invalid Reddit link destination.')
@@ -70,11 +64,17 @@ function submission(
   const links = new Set<string>(destinationUrl ? [destinationUrl] : [])
   const body = post.selftext
 
+  let description: string | undefined
+
   if (typeof post.selftext_html === 'string') {
-    const anchors = DomUtils.findAll((n) => n.name === 'a', parseDocument(post.selftext_html).children)
+    const nodes = parseDocument(post.selftext_html).children
+    const lead = DomUtils.findOne((node) => node.name === 'p', nodes)
+
+    description = lead ? DomUtils.textContent(lead).replace(/\s+/g, ' ').trim() || undefined : undefined
+    const anchors = DomUtils.findAll((n) => n.name === 'a', nodes)
 
     for (const anchor of anchors) {
-      const href = webLink(anchor.attribs.href, canonicalUrl)
+      const href = webUrl(anchor.attribs.href, canonicalUrl)
 
       if (href) {
         links.add(href)
@@ -90,9 +90,13 @@ function submission(
     ]
       .filter(Boolean)
       .join('\n\n') + '\n'
+  const published = typeof post.created_utc === 'number' ? new Date(post.created_utc * 1000) : undefined
 
   return {
     source,
+    description,
+    thumbnailUrl: webUrl(post.thumbnail),
+    publishedAt: published && Number.isFinite(published.getTime()) ? published.toISOString() : undefined,
     id,
     subreddit,
     author: typeof post.author === 'string' && post.author !== '[deleted]' ? post.author : undefined,
@@ -114,8 +118,8 @@ export async function extractReddit(url: string, options: ExtractRedditOptions =
   signal.throwIfAborted()
 
   try {
-    const source = options.source ?? 'reddit'
-    const post = await readPost(id, options, signal)
+    const source = options.source ?? (options.env?.REDDIT_ACCESS_TOKEN ? 'reddit' : 'arctic-shift')
+    const post = await readPost(id, source, options, signal)
 
     signal.throwIfAborted()
     return submission(post, id, source, source === 'arctic-shift' || !!options.env?.REDDIT_ACCESS_TOKEN)

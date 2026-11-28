@@ -13,7 +13,7 @@ console.log(article.title, article.markdown, article.links, article.images)
 
 Pass the URL of a public HTML article. Markdown keeps headings, code blocks, links, images, captions, lists, tables, and available TeX annotations in reading order. Links and images resolve against the page's URL or its HTML base URL. Labeled inline SVG diagrams link back to the source figure and retain descriptions and publisher-supplied chart readings. Markdown preserves labeled tab content, FAQ answers, and paired footnotes. The extractor reads the publisher's HTML and works without a browser or JavaScript execution.
 
-The result includes `authors` in publisher order and optional `publishedAt`, `language`, and `description` from the page. An empty author list means the extractor found no declared authors. Publication dates retain the precision supplied by the publisher.
+The result includes `authors` in publisher order and optional `publishedAt`, `language`, `description`, and `thumbnailUrl` from the page. An empty author list means the extractor found no declared authors. Publication dates retain the precision supplied by the publisher.
 
 The default `feed: 'auto'` tries an advertised RSS or Atom feed when the extracted body is shorter than 320 Markdown characters. Use `feed: 'prefer'` to check the feed first after discovery, or `feed: 'off'` for page-only extraction. The entry URL must match the requested, redirected, or canonical article URL. RSS full content and embedded Atom HTML/XHTML are eligible. A summary-only entry falls back to the page. The result reports `source` (`'page'` or `'feed'`) and the discovered `feedUrl` when present.
 
@@ -38,17 +38,13 @@ For a server-side compatibility check, the macOS user agent for [Brave 1.100.59]
 ```ts
 import { extractReddit } from 'ritaglio/reddit'
 
-const post = await extractReddit('https://www.reddit.com/r/javascript/comments/1uqx3n9/announcing_typescript_70/', {
-  source: 'arctic-shift',
-})
-console.log(post.canonicalUrl, post.destinationUrl, post.markdown)
+const post = await extractReddit('https://redd.it/1y6f4ms')
+console.log(post.title, post.author, post.body)
 ```
 
-Pass a submission permalink or a `redd.it` post link. The result contains the discussion URL, subreddit, title, author when available, and the author's original Markdown in `body`. A link submission also carries its `destinationUrl`. The `links` array includes that destination and HTTP(S) links from Reddit's rendered post body. The adapter makes one submission lookup. Comments and linked articles can be retrieved separately by the caller.
+Pass a Reddit submission permalink or a `redd.it` post link. The result contains the title, author, subreddit, canonical discussion URL, and the post's original Markdown in `body`. When available, `description` contains the first rendered paragraph as plain text, `thumbnailUrl` links to the post thumbnail, and `publishedAt` gives the UTC publication time. Link posts also expose `destinationUrl`. Extraction reads only the submission.
 
-Choose `source: 'arctic-shift'` for a free, keyless lookup of an archived public submission. The result's `source` identifies the provider and `canonicalUrl` points to the Reddit discussion. Archive snapshots can lag edits and removals. Records marked removed or subsequently deleted produce `post_unavailable`. The archive offers best-effort availability. [Arctic Shift ID lookup](https://github.com/ArthurHeitmann/arctic_shift/blob/master/api/README.md#id-lookup)
-
-The default source is `'reddit'`. Supply an approved OAuth access token with read access through `env.REDDIT_ACCESS_TOKEN` to use the Reddit Data API. Without a token the adapter requests Reddit's anonymous JSON endpoint, which may return HTTP 403. `RedditError.code` distinguishes denied access (`unauthorized`), missing or removed posts (`post_unavailable`), and rate limits (`rate_limited`). The options also accept `fetch`, `signal`, and `timeoutMs`. [Reddit Data API guide](https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki)
+URL-only calls use the free Arctic Shift archive. Passing an approved read token in `env.REDDIT_ACCESS_TOKEN` selects Reddit's API. The result records the provider in `source` for provenance. Archive snapshots can lag edits and removals. [Arctic Shift ID lookup](https://github.com/ArthurHeitmann/arctic_shift/blob/master/api/README.md#id-lookup) · [Reddit Data API guide](https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki)
 
 ## X posts, articles, and threads
 

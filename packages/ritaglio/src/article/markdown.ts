@@ -1,7 +1,8 @@
+import { webUrl } from '../internal/url'
 import { DomUtils, ElementType } from 'htmlparser2'
 import { escapeMarkdown, formatDestination, longestBacktickRun, wrapInlineCode } from '../internal/markdown'
 import { articleSemantics } from './semantics'
-import { omit, webUrl, type Child, type Element } from './document'
+import { omit, type Child, type Element } from './document'
 
 const tableRow = (cells: string[]) => '| ' + cells.join(' | ') + ' |'
 

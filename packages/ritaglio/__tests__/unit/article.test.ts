@@ -295,3 +295,25 @@ test('selects the article entity for this page and resolves its author reference
     description: 'Summary',
   })
 })
+
+test('extracts the newspaper byline and preview image while removing labeled ads and banners from the story', async () => {
+  const markup = page(
+    '<article><h1>Local news</h1><p>Readers asked about the advertisement.</p>' +
+      '<div class="ad-slot"><a href="/offer">Buy now</a></div><aside class="cookie-banner">Set preferences</aside></article>',
+    '<meta property="article:author" content="https://example.org/social">' +
+      '<meta property="og:image" content="javascript:void(0)"><script type="application/ld+json">' +
+      JSON.stringify({
+        '@type': 'ReportageNewsArticle',
+        url,
+        author: { name: 'Lee Fox' },
+        image: { url: '/photo.jpg' },
+      }) +
+      '</script>',
+  )
+  const doc = await extractArticle(url, { fetch: async () => html(markup), feed: 'off' })
+
+  expect(doc.authors).toEqual(['Lee Fox'])
+  expect(doc.thumbnailUrl).toBe('https://example.org/photo.jpg')
+  expect(doc.markdown).toBe('# Local news\n\nReaders asked about the advertisement.\n')
+  expect(doc.links).toEqual([])
+})
