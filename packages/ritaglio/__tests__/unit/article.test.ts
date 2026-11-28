@@ -83,7 +83,7 @@ test.each([
   })
 
   expect(requests).toEqual([url, feed])
-  expect(result).toMatchObject({ feedUrl: feed, source: 'feed', links: [target] })
+  expect(result).toMatchObject({ feedUrl: feed, bodyFrom: 'feed', links: [target] })
   expect(result.markdown).toBe('# Demo\n\nThe complete story with [notes](<' + target + '>).\n')
 })
 
@@ -111,7 +111,7 @@ test.each([
     fetch: async (input) => (input === url ? html(thinPage) : response()),
   })
 
-  expect(result.source).toBe('page')
+  expect(result.bodyFrom).toBe('page')
   expect(result.markdown).toBe('# Demo\n\nPreview only.\n')
 })
 
@@ -131,19 +131,19 @@ test('uses one request for a complete page even when a feed is advertised', asyn
 const failure = (promise: ReturnType<typeof extractArticle>) => promise.catch((error: unknown) => error)
 
 test('rejects unsupported URLs, non-HTML resources and pages without readable content', async () => {
-  expect(await failure(extractArticle('file:///test'))).toMatchObject({ code: 'invalid_url' })
+  expect(await failure(extractArticle('file:///test'))).toMatchObject({ code: 'invalidUrl' })
   expect(
     await failure(
       extractArticle(url, {
         fetch: async () => new Response('pdf', { headers: { 'content-type': 'application/pdf' } }),
       }),
     ),
-  ).toMatchObject({ code: 'invalid_document' })
+  ).toMatchObject({ code: 'invalidDocument' })
   expect(
     await failure(
       extractArticle(url, { fetch: async () => html('<body><nav>Links</nav><script>load()</script></body>') }),
     ),
-  ).toMatchObject({ code: 'invalid_document' })
+  ).toMatchObject({ code: 'invalidDocument' })
 })
 
 test('keeps line-based code and adjacent paragraphs in an HTML fragment', async () => {
@@ -316,4 +316,111 @@ test('extracts the newspaper byline and preview image while removing labeled ads
   expect(doc.thumbnailUrl).toBe('https://example.org/photo.jpg')
   expect(doc.markdown).toBe('# Local news\n\nReaders asked about the advertisement.\n')
   expect(doc.links).toEqual([])
+})
+
+const latin1 = (text: string) => Uint8Array.from(text, (character) => character.charCodeAt(0))
+
+test.each([
+  ['the Content-Type charset', { 'content-type': 'text/html; charset=iso-8859-1' }, ''],
+  ['a meta charset', { 'content-type': 'text/html' }, '<meta charset="iso-8859-1">'],
+  [
+    'an http-equiv meta',
+    { 'content-type': 'text/html' },
+    '<meta http-equiv="Content-Type" content="text/html; charset=windows-1252">',
+  ],
+])('decodes a legacy page by %s', async (_, headers, declaration) => {
+  const body = latin1(
+    '<html><head>' +
+      declaration +
+      '<title>Caf\u00e9</title></head><body><p>Cr\u00e8me br\u00fbl\u00e9e.</p></body></html>',
+  )
+  const doc = await extractArticle(url, { feed: 'off', fetch: async () => new Response(body, { headers }) })
+
+  expect(doc.title).toBe('Caf\u00e9')
+  expect(doc.markdown).toBe('# Caf\u00e9\n\nCr\u00e8me br\u00fbl\u00e9e.\n')
+})
+
+test('decodes a feed by its XML encoding declaration', async () => {
+  const entry =
+    '<?xml version="1.0" encoding="ISO-8859-1"?><rss><channel><item><link>' +
+    url +
+    '</link><title>Demo</title><description>&lt;p&gt;The complete caf\u00e9 story.&lt;/p&gt;</description>' +
+    '<content:encoded>&lt;p&gt;The complete caf\u00e9 story, at length.&lt;/p&gt;</content:encoded></item></channel></rss>'
+  const doc = await extractArticle(url, {
+    feed: 'prefer',
+    fetch: async (input) =>
+      input === url
+        ? html(thinPage)
+        : new Response(latin1(entry), { headers: { 'content-type': 'application/rss+xml' } }),
+  })
+
+  expect(doc.bodyFrom).toBe('feed')
+  expect(doc.markdown).toContain('caf\u00e9 story, at length.')
+})
+
+test.each([
+  [
+    'an unknown label',
+    { 'content-type': 'text/html; charset=x-unknown' },
+    new TextEncoder().encode('<p>Caf\u00e9</p>'),
+  ],
+  [
+    'a UTF-8 byte order mark',
+    { 'content-type': 'text/html; charset=iso-8859-1' },
+    Uint8Array.from([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('<p>Caf\u00e9</p>')]),
+  ],
+])('falls back to UTF-8 for %s', async (_, headers, body) => {
+  const doc = await extractArticle(url, { feed: 'off', fetch: async () => new Response(body, { headers }) })
+
+  expect(doc.markdown).toBe('Caf\u00e9\n')
+})
+
+test('follows a cross-origin redirect hop by hop through the injected fetch', async () => {
+  const hops: { url: string; redirect?: RequestRedirect; credentials?: RequestCredentials }[] = []
+  const doc = await extractArticle('https://example.org/short', {
+    feed: 'off',
+    fetch: async (input, init) => {
+      hops.push({ url: input, redirect: init?.redirect, credentials: init?.credentials })
+
+      if (input === 'https://example.org/short') {
+        return new Response(null, { status: 301, headers: { Location: 'https://www.example.com/long' } })
+      }
+
+      if (input === 'https://www.example.com/long') {
+        return new Response(null, { status: 302, headers: { Location: '/final?x=1' } })
+      }
+
+      return html('<article><h1>Moved</h1><p>Read <a href="next">on</a>.</p></article>')
+    },
+  })
+
+  expect(hops).toEqual([
+    { url: 'https://example.org/short', redirect: 'manual', credentials: 'omit' },
+    { url: 'https://www.example.com/long', redirect: 'manual', credentials: 'omit' },
+    { url: 'https://www.example.com/final?x=1', redirect: 'manual', credentials: 'omit' },
+  ])
+  expect(doc.canonicalUrl).toBe('https://www.example.com/final?x=1')
+  expect(doc.links).toEqual(['https://www.example.com/next'])
+})
+
+test.each([
+  ['six hops', (hop: number) => ({ Location: 'https://hop' + hop + '.example/' })],
+  ['a redirect without Location', () => ({})],
+  ['a Location with userinfo', () => ({ Location: 'https://user:secret@example.com/' })],
+  ['a Location with another scheme', () => ({ Location: 'file:///etc/passwd' })],
+] as const)('rejects %s as upstreamFailure', async (_, location) => {
+  let hops = 0
+  const error = await extractArticle(url, {
+    fetch: async () => new Response(null, { status: 302, headers: location(++hops) }),
+  }).catch((reason: unknown) => reason)
+
+  expect(error).toMatchObject({ code: 'upstreamFailure', moduleName: 'ritaglio/article' })
+  expect(hops).toBeLessThanOrEqual(6)
+})
+
+test('titles an untitled page with its URL without adding a heading', async () => {
+  const doc = await extractArticle(url, { feed: 'off', fetch: async () => html('<p>Just prose.</p>') })
+
+  expect(doc).toMatchObject({ source: 'article', schemaVersion: 1, title: url, citationUrl: url, bodyFrom: 'page' })
+  expect(doc.markdown).toBe('Just prose.\n')
 })

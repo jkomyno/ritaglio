@@ -5,25 +5,28 @@ import { asRecord } from '../internal/record'
 import { runExtraction, type ReadRequest, type Source } from '../internal/request'
 import { normalizeStatus } from './normalize'
 import { selfReplies } from './thread'
-import { parseXPostUrl } from './url'
+import { matchXUrl } from './url'
 
-import type { XContentDocument } from './types'
+import type { ExtractionEnvelope } from '../internal/extraction'
+import type { CommonOptions } from '../internal/options'
+import type { XPost } from './types'
 
-export { parseXPostUrl } from './url'
 export { XError, X_ERROR_CODES, type XErrorCode } from './error'
-export type { XContentDocument, XPostReference, XContentMedia } from './types'
+export type { XAuthor, XBlock, XInlineMark, XInlineSpan, XMedia, XPost, XPostType, XQuote, XWarning } from './types'
 
-export interface ExtractXOptions {
-  fetch?: (url: string, init?: RequestInit) => Promise<Response>
-  signal?: AbortSignal
-  mode?: 'thread' | 'post'
-  timeoutMs?: number
+export interface XSettings {
+  /** `thread`, the default, also returns the author's own replies. `post` returns the requested post only. */
+  readonly mode?: 'thread' | 'post' | undefined
 }
 
-export interface XExtraction {
-  thread: 'returned' | 'unavailable' | 'not_requested'
-  posts: XContentDocument[]
-  markdown: string
+export interface ExtractXOptions extends CommonOptions, XSettings {}
+
+export interface XExtraction extends ExtractionEnvelope<'x'> {
+  /** The root post first. Never empty. */
+  posts: [XPost, ...XPost[]]
+  thread: 'returned' | 'unavailable' | 'notRequested'
+  /** Same-author replies skipped because they had nothing Ritaglio can render. */
+  skippedPostIds: string[]
 }
 
 const FXEMBED: Source = { name: 'FxEmbed', error: XError }
@@ -38,19 +41,90 @@ const POST: ReadRequest = {
   reject: ({ status }) =>
     UNAVAILABLE.has(status) ? new XError('unavailable', 'The public post is unavailable.', { status }) : undefined,
 }
+const TITLE_LENGTH = 80
+
+/** The X article title, else the author and the start of the root post's text. */
+function threadTitle(root: XPost): string {
+  if (root.title) {
+    return root.title
+  }
+
+  const name = root.author.name || '@' + root.author.handle
+  const text = root.blocks
+    .find((block) => block.type !== 'media' && block.text.trim())
+    ?.text.replace(/\s+/g, ' ')
+    .trim()
+
+  if (!text) {
+    return name + ' on X'
+  }
+
+  const points = Array.from(text)
+  const excerpt = points.length > TITLE_LENGTH ? points.slice(0, TITLE_LENGTH).join('').trimEnd() + '…' : text
+
+  return name + ' on X: "' + excerpt + '"'
+}
+
+function destinations(posts: XPost[]): { links: string[]; images: string[] } {
+  const links = new Set<string>()
+  const images = new Set<string>()
+
+  for (const post of posts) {
+    const spans = [...post.blocks.flatMap((block) => block.spans ?? []), ...(post.quote?.spans ?? [])]
+    const media = [
+      ...post.media,
+      ...post.blocks.flatMap((block) => (block.media ? [block.media] : [])),
+      ...(post.quote?.media ?? []),
+    ]
+
+    for (const span of spans) {
+      if (span.url) {
+        links.add(span.url)
+      }
+    }
+
+    if (post.quote?.url) {
+      links.add(post.quote.url)
+    }
+
+    for (const item of media) {
+      if (item.type === 'image') {
+        images.add(item.url)
+      } else {
+        links.add(item.url)
+
+        if (item.posterUrl) {
+          images.add(item.posterUrl)
+        }
+      }
+    }
+  }
+
+  return { links: [...links], images: [...images] }
+}
 
 /**
  * Extracts a public X post, article, or same-author thread as Markdown.
  *
- * @throws {XError} With a code from `X_ERROR_CODES`: `invalid_url` before any request, `unavailable` for a deleted
- * or protected post, `unsupported_content` for a post without renderable content, or a shared transport code.
+ * @throws {XError} With a code from `X_ERROR_CODES`: `invalidUrl` before any request, `unavailable` for a deleted
+ * or protected post, `unsupportedContent` for a root post without renderable content, or a shared transport code.
  */
 export async function extractX(url: string, options: ExtractXOptions = {}): Promise<XExtraction> {
-  const reference = parseXPostUrl(url)
+  const reference = matchXUrl(url)
+
+  if (!reference) {
+    throw new XError('invalidUrl', 'Provide a public X or Twitter post or article URL.')
+  }
+
   const route = options.mode === 'post' ? 'status' : 'thread'
+  const target = {
+    id: reference.id,
+    handle: reference.handle,
+    canonicalUrl: 'https://x.com/' + (reference.handle ?? 'i') + '/status/' + reference.id,
+  }
 
   return runExtraction(FXEMBED, options, async (session) => {
-    const { text } = await session.read(`https://api.fxtwitter.com/2/${route}/${reference.id}`, POST)
+    const { text } = await session.read('https://api.fxtwitter.com/2/' + route + '/' + reference.id, POST)
     const body = asRecord(parseJson(text, FXEMBED_JSON))
     const code = typeof body?.code === 'number' ? body.code : undefined
 
@@ -59,29 +133,53 @@ export async function extractX(url: string, options: ExtractXOptions = {}): Prom
     }
 
     if (code === 429) {
-      throw new XError('rate_limited', 'FxEmbed is temporarily rate limited.', { status: code })
+      throw new XError('rateLimited', 'FxEmbed is temporarily rate limited.', { status: code })
     }
 
     const status = asRecord(body?.status)
 
     if (!body || code !== 200 || !status || status.id !== reference.id) {
-      throw new XError('invalid_document', 'FxEmbed returned an incompatible post.')
+      throw new XError('invalidDocument', 'FxEmbed returned an incompatible post.')
     }
 
-    const posts = [normalizeStatus(status, reference)]
+    const root = normalizeStatus(status, target)
+    const posts: [XPost, ...XPost[]] = [root]
+    const skippedPostIds: string[] = []
     const thread =
       route === 'status'
-        ? 'not_requested'
+        ? 'notRequested'
         : Array.isArray(body.thread) && typeof asRecord(status.author)?.id === 'string'
           ? 'returned'
           : 'unavailable'
 
     if (thread === 'returned') {
       for (const reply of selfReplies(status, body.thread)) {
-        posts.push(normalizeStatus(reply.status, { id: reply.id, canonicalUrl: 'https://x.com/i/status/' + reply.id }))
+        try {
+          posts.push(
+            normalizeStatus(reply.status, { id: reply.id, canonicalUrl: 'https://x.com/i/status/' + reply.id }),
+          )
+        } catch (error) {
+          // A reply with nothing to render must not cost the caller the rest of the thread.
+          if (!(error instanceof XError) || error.code !== 'unsupportedContent') {
+            throw error
+          }
+
+          skippedPostIds.push(reply.id)
+        }
       }
     }
 
-    return { posts, thread, markdown: posts.map(serializeXContent).join('\n---\n\n') }
+    return {
+      source: 'x',
+      schemaVersion: 1,
+      canonicalUrl: root.canonicalUrl,
+      citationUrl: root.canonicalUrl,
+      title: threadTitle(root),
+      markdown: posts.map(serializeXContent).join('\n---\n\n'),
+      ...destinations(posts),
+      posts,
+      thread,
+      skippedPostIds,
+    }
   })
 }

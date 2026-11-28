@@ -31,7 +31,7 @@ test.each(mediaCases)(
 test('extracts the full article, headings and inline illustrations', async () => {
   const { posts, markdown } = await extractX('https://x.com/sarahfim/status/2125402373149557079', { timeoutMs: 15000 })
 
-  expect(posts[0]?.kind).toBe('article')
+  expect(posts[0]?.postType).toBe('article')
   expect(markdown).toStartWith('# I reverse engineered Grok Bot, Muse and Instinct')
   expect(markdown).toMatch(/^# \*\*From an LLM to an agent\*\*$/m)
   expect(markdown).toMatch(/^#{1,3} Authenticating Tools$/m)

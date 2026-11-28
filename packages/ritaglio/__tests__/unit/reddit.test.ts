@@ -39,12 +39,12 @@ test('preserves source Markdown exactly and identifies the same post from a shor
 
   expect(post).toMatchObject({
     id: 'abc123',
-    source: 'arctic-shift',
+    provider: 'arcticShift',
     publishedAt: '1970-01-01T00:00:00.000Z',
     description: 'Run the benchmark.',
     canonicalUrl: url,
-    body: benchmark,
-    kind: 'self',
+    authorMarkdown: benchmark,
+    postType: 'self',
     author: 'tester',
     links: [],
   })
@@ -57,7 +57,7 @@ test('keeps the submission destination and links in its attached text, including
   const dest = 'https://example.org/demo.mp4'
   const paper = 'https://example.org/paper?a=1&b=2'
   const post = await extractReddit(url, {
-    source: 'reddit',
+    provider: 'reddit',
     fetch: from(
       payload({
         is_self: false,
@@ -74,17 +74,17 @@ test('keeps the submission destination and links in its attached text, including
   })
 
   expect(post).toMatchObject({
-    kind: 'link',
+    postType: 'link',
     canonicalUrl: url,
     thumbnailUrl: 'https://example.org/poster.jpg',
     destinationUrl: dest,
     links: [dest, paper],
   })
-  expect(post.markdown).toContain('Read the [paper](' + paper + ').')
+  expect(post.markdown).toContain('Read the [paper](<' + paper + '>).')
   expect(post.markdown).toContain('[Linked post](<' + dest + '>)')
 
   const linkOnly = await extractReddit(url, {
-    source: 'reddit',
+    provider: 'reddit',
     fetch: from(payload({ is_self: false, selftext: '', url: paper })),
   })
 
@@ -104,16 +104,16 @@ test('sends a supplied bearer token only to the Reddit OAuth API', async () => {
     },
   })
 
-  expect(await extraction.catch((e: unknown) => e)).toMatchObject({ code: 'upstream_failure' })
+  expect(await extraction.catch((e: unknown) => e)).toMatchObject({ code: 'upstreamFailure' })
   expect(calls).toBe(1)
 })
 
 test('accepts historical anonymous listings without subreddit visibility and fails closed for credentialed reads', async () => {
   const fetch = from(payload({ subreddit_type: undefined, author: '[deleted]' }))
-  const post = await extractReddit(short, { source: 'reddit', fetch })
+  const post = await extractReddit(short, { provider: 'reddit', fetch })
 
   expect(post.author).toBeUndefined()
-  expect(post.body).toBe(benchmark)
+  expect(post.authorMarkdown).toBe(benchmark)
   const credentialed = extractReddit(short, { fetch, env: { REDDIT_ACCESS_TOKEN: 'fixture' } })
 
   expect(await credentialed.catch((e: unknown) => e)).toMatchObject({ code: 'unavailable' })
@@ -131,28 +131,28 @@ test.each([
     },
   }).catch((e: unknown) => e)
 
-  expect(result).toMatchObject({ code: 'invalid_url' })
+  expect(result).toMatchObject({ code: 'invalidUrl' })
 })
 
 test.each([
-  [payload({ id: 'other' }), 'invalid_document'],
-  [payload({ permalink: '/r/elsewhere/comments/abc123/results/' }), 'invalid_document'],
+  [payload({ id: 'other' }), 'invalidDocument'],
+  [payload({ permalink: '/r/elsewhere/comments/abc123/results/' }), 'invalidDocument'],
   [payload({ selftext: '[removed]' }), 'unavailable'],
   [payload({ removed_by_category: 'moderator' }), 'unavailable'],
   [payload({ subreddit_type: 'private' }), 'unavailable'],
   [{ kind: 'Listing', data: { children: [] } }, 'unavailable'],
 ])('handles missing or inconsistent submission data %#', async (value, code) => {
-  expect(await extractReddit(url, { source: 'reddit', fetch: from(value) }).catch((e: unknown) => e)).toMatchObject({
+  expect(await extractReddit(url, { provider: 'reddit', fetch: from(value) }).catch((e: unknown) => e)).toMatchObject({
     code,
   })
 })
 
 test.each([
-  [403, 'access_denied'],
-  [429, 'rate_limited'],
+  [403, 'accessDenied'],
+  [429, 'rateLimited'],
   [404, 'unavailable'],
-  [503, 'upstream_failure'],
-  [200, 'invalid_document'],
+  [503, 'upstreamFailure'],
+  [200, 'invalidDocument'],
 ])('handles a non-JSON HTTP %i response', async (status, code) => {
   expect(
     await extractReddit(url, { fetch: async () => new Response('<title>Reddit</title>', { status }) }).catch(
@@ -164,7 +164,7 @@ test.each([
 test('reads a public archive record with its rendered links and keeps Reddit credentials on Reddit', async () => {
   const target = 'https://example.org/paper'
   const result = await extractReddit(short, {
-    source: 'arctic-shift',
+    provider: 'arcticShift',
     env: { REDDIT_ACCESS_TOKEN: 'fixture' },
     fetch: async (input, init) => {
       const requestUrl = new URL(input)
@@ -180,22 +180,22 @@ test('reads a public archive record with its rendered links and keeps Reddit cre
   })
 
   expect(result).toMatchObject({
-    source: 'arctic-shift',
+    provider: 'arcticShift',
     canonicalUrl: url,
     links: [target],
-    body: '[Paper](' + target + ')',
+    authorMarkdown: '[Paper](' + target + ')',
   })
 })
 
 test.each([
   [{ data: [] }, 'unavailable'],
-  [{ data: [{ ...base, id: 'different' }] }, 'invalid_document'],
+  [{ data: [{ ...base, id: 'different' }] }, 'invalidDocument'],
   [{ data: [{ ...base, _meta: { was_deleted_later: true } }] }, 'unavailable'],
   [{ data: [{ ...base, removed_by_category: 'automod_filtered' }] }, 'unavailable'],
   [{ data: [{ ...base, subreddit_type: undefined }] }, 'unavailable'],
-  [payload(), 'invalid_document'],
+  [payload(), 'invalidDocument'],
 ])('handles missing, mismatched and unavailable archive records %#', async (document, code) => {
-  const result = extractReddit(short, { source: 'arctic-shift', fetch: from(document) })
+  const result = extractReddit(short, { provider: 'arcticShift', fetch: from(document) })
 
   expect(await result.catch((e: unknown) => e)).toMatchObject({ code })
 })

@@ -73,16 +73,16 @@ test.each([undefined, {}, { HF_TOKEN: 'fixture' }])(
       canonicalUrl: url,
       revisionBytes: 100,
       usedStorageBytes: 400,
-      kind: 'model',
+      repoType: 'model',
       model: {
         architectures: ['Demo'],
         quantization: { algorithm: 'q4' },
         baseModels: [{ id: 'example/base', relation: 'quantized' }],
       },
-      card: { sourceUrl: url + '/blob/' + commit + '/README.md', markdown: '# Demo\n\n---\n\nText' },
+      card: { sourceUrl: url + '/blob/' + commit + '/README.md', authorMarkdown: '# Demo\n\n---\n\nText' },
     })
 
-    if (result.kind !== 'model') {
+    if (result.repoType !== 'model') {
       throw new Error('Expected model')
     }
 
@@ -131,7 +131,7 @@ test('uses dataset metadata and the root size without listing or fetching datase
 
   expect(requests).toHaveLength(3)
   expect(result).toMatchObject({
-    kind: 'dataset',
+    repoType: 'dataset',
     revisionBytes: 0,
     dataset: { configurations: [{ name: 'default', splits: ['train', 'test'] }] },
   })
@@ -148,7 +148,7 @@ test('does not forward an HF token to an external redirect', async () => {
     },
   }).catch((error: unknown) => error)
 
-  expect(result).toMatchObject({ code: 'upstream_failure' })
+  expect(result).toMatchObject({ code: 'upstreamFailure' })
   expect(requests).toEqual([api + '?blobs=true'])
 })
 
@@ -167,13 +167,97 @@ test('public gated metadata survives restricted optional files', async () => {
 
 test.each([
   [Response.json({ ...model, private: true }), 'unavailable'],
-  [Response.json({ ...model, sha: 'bad' }), 'invalid_document'],
-  [new Response(null, { status: 401 }), 'access_denied'],
-  [new Response(null, { status: 429 }), 'rate_limited'],
+  [Response.json({ ...model, sha: 'bad' }), 'invalidDocument'],
+  [new Response(null, { status: 401 }), 'unavailable'],
+  [new Response(null, { status: 403 }), 'accessDenied'],
+  [new Response(null, { status: 429 }), 'rateLimited'],
 ] as const)('reports typed Hub failures', async (response, code) => {
   const result = await extractHuggingFace(url, { fetch: async () => response }).catch((error: unknown) => error)
 
   expect(result).toMatchObject({ code })
+})
+
+test('reports a refused token as accessDenied, not a missing repository', async () => {
+  const result = await extractHuggingFace(url, {
+    env: { HF_TOKEN: 'expired' },
+    fetch: async () => new Response(null, { status: 401 }),
+  }).catch((error: unknown) => error)
+
+  expect(result).toMatchObject({ code: 'accessDenied', status: 401 })
+})
+
+test.each(['', '.', '..'])('rejects the revision %p as invalidOptions before any request', async (revision) => {
+  const result = await extractHuggingFace(url, {
+    revision,
+    fetch: async () => {
+      throw new Error('Unexpected request')
+    },
+  }).catch((error: unknown) => error)
+
+  expect(result).toMatchObject({ code: 'invalidOptions', moduleName: 'ritaglio/huggingface' })
+})
+
+test('aborts the sibling reads when one of them fails', async () => {
+  let treesize: AbortSignal | undefined
+  const result = await extractHuggingFace(url, {
+    fetch: async (input, init) => {
+      if (input.startsWith(api + '?')) {
+        return Response.json(model)
+      }
+
+      if (input.includes('/treesize/')) {
+        treesize = init?.signal ?? undefined
+        return new Promise(() => {})
+      }
+
+      return new Response(null, { status: input.endsWith('/README.md') ? 500 : 404 })
+    },
+  }).catch((error: unknown) => error)
+
+  expect(result).toMatchObject({ code: 'upstreamFailure', status: 500 })
+  expect(treesize?.aborted).toBe(true)
+})
+
+test('renders card HTML and author links safely, keeping the card verbatim', async () => {
+  const card = [
+    '<div align="center">',
+    '  <img src="assets/logo.png" alt="Logo" width="200">',
+    '</div>',
+    '',
+    '<table><tr><th>Task</th><th>Score</th></tr><tr><td>Eval</td><td>91</td></tr></table>',
+    '',
+    'See the [config](config.json), a [trap](javascript:alert(1)) and ![chart](https://cdn.example/chart.png).',
+    '',
+    'Inline <b>bold</b> text<script>alert(1)</script> and `<kept>` code.',
+    '',
+    '```html',
+    '<div>example</div>',
+    '```',
+  ].join('\n')
+  const doc = await extractHuggingFace(url, {
+    fetch: async (input) => {
+      if (input.startsWith(api + '?')) {
+        return Response.json({ ...model, siblings: [] })
+      }
+
+      return input.endsWith('/README.md') ? new Response(card) : new Response(null, { status: 404 })
+    },
+  })
+  const blob = url + '/blob/' + commit + '/'
+  const resolve = url + '/resolve/' + commit + '/'
+
+  expect(doc.card?.authorMarkdown).toBe(card)
+  expect(doc.citationUrl).toBe(blob + 'README.md')
+  expect(doc.markdown).toContain('![Logo](<' + resolve + 'assets/logo.png>)')
+  expect(doc.markdown).toContain('| Task | Score |\n| --- | --- |\n| Eval | 91 |')
+  expect(doc.markdown).toContain(
+    'See the [config](<' + blob + 'config.json>), a trap and ![chart](<https://cdn.example/chart.png>).',
+  )
+  expect(doc.markdown).toContain('Inline **bold** text and `<kept>` code.')
+  expect(doc.markdown).toContain('```html\n<div>example</div>\n```')
+  expect(doc.markdown).not.toContain('alert')
+  expect(doc.links).toEqual([blob + 'config.json'])
+  expect(doc.images).toEqual([resolve + 'assets/logo.png', 'https://cdn.example/chart.png'])
 })
 
 test.each([
@@ -188,7 +272,7 @@ test.each([
     },
   }).catch((error: unknown) => error)
 
-  expect(result).toMatchObject({ code: 'invalid_url' })
+  expect(result).toMatchObject({ code: 'invalidUrl' })
 })
 
 test('exposes the Hub vocabularies as literal types, validators and JSON Schema enums', () => {
@@ -227,7 +311,7 @@ test('preserves mixed and unknown precisions alongside recognized counts and fil
         : new Response(null, { status: 404 }),
   })
 
-  if (result.kind !== 'model') {
+  if (result.repoType !== 'model') {
     throw new Error('Expected model')
   }
 

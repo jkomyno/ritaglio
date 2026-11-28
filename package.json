@@ -44,6 +44,7 @@
     "test": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/unit",
     "test:node": "node --test packages/ritaglio/__tests__/node/*.test.ts",
     "test:live": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/live/examples.live.ts ./packages/ritaglio/__tests__/live/arxiv.live.ts ./packages/ritaglio/__tests__/live/github.live.ts ./packages/ritaglio/__tests__/live/huggingface.live.ts ./packages/ritaglio/__tests__/live/article.live.ts ./packages/ritaglio/__tests__/live/reddit.live.ts",
+    "bench": "bun --conditions=@ritaglio/source packages/ritaglio/__tests__/bench/parsers.bench.ts",
     "changeset": "changeset",
     "version-packages": "changeset version && bun install",
     "release": "bun run build && changeset publish"

@@ -12,14 +12,14 @@ test.each([
     const url = 'https://huggingface.co/' + id
     const doc = await extractHuggingFace(url)
 
-    expect(doc.kind).toBe('model')
+    expect(doc.repoType).toBe('model')
 
-    if (doc.kind !== 'model') {
+    if (doc.repoType !== 'model') {
       throw new Error('Expected model')
     }
 
     expect(doc.card?.sourceUrl).toBe(url + '/blob/' + doc.commit + '/README.md')
-    expect(doc.card?.markdown.length).toBeGreaterThan(100)
+    expect(doc.card?.authorMarkdown.length).toBeGreaterThan(100)
     expect(doc.revisionBytes).toBeGreaterThan(0)
     const model = doc.model
     const variants = model.variants.filter((v) => v.format === format)
@@ -57,13 +57,13 @@ test.each([
 test('extracts FineWeb configurations and the revision size', async () => {
   const doc = await extractHuggingFace('https://huggingface.co/datasets/HuggingFaceFW/fineweb')
 
-  expect(doc.kind).toBe('dataset')
+  expect(doc.repoType).toBe('dataset')
 
-  if (doc.kind !== 'dataset') {
+  if (doc.repoType !== 'dataset') {
     throw new Error('Expected dataset')
   }
 
-  expect(doc.card?.markdown).toContain('FineWeb')
+  expect(doc.card?.authorMarkdown).toContain('FineWeb')
   expect(doc.dataset.configurations).toContainEqual({ name: 'sample-10BT', splits: ['train'] })
   expect(doc.dataset.formats).toContain('parquet')
   expect(doc.revisionBytes).toBeGreaterThan(10 ** 12)

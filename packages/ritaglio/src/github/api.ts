@@ -1,35 +1,5 @@
 import { GitHubError } from './error'
-import type { ReadRequest, Session, Source } from '../internal/request'
-
-export interface ExtractGitHubOptions {
-  env?: { readonly GH_TOKEN?: string | undefined } | Readonly<Record<string, string | undefined>>
-  fetch?: (url: string, init?: RequestInit) => Promise<Response>
-  signal?: AbortSignal
-  timeoutMs?: number
-}
-
-export const repositoryName: RegExp = /^[\w-]+\/[\w.-]+$/
-
-export function repositoryFromUrl(input: string): string {
-  const url = URL.canParse(input) ? new URL(input) : undefined
-  const name = url?.pathname
-    .slice(1)
-    .replace(/\/$/, '')
-    .replace(/\.git$/i, '')
-
-  if (
-    !url ||
-    !/^https:\/\/(?:www\.)?github\.com\//i.test(input) ||
-    url.username ||
-    url.password ||
-    !name ||
-    !repositoryName.test(name)
-  ) {
-    throw new GitHubError('invalid_url', 'Expected a public GitHub repository URL.')
-  }
-
-  return name
-}
+import { retryAfterMs, type ReadRequest, type Session, type Source } from '../internal/request'
 
 export const GITHUB: Source = { name: 'GitHub', error: GitHubError }
 
@@ -65,21 +35,21 @@ export function apiClient(
 }
 
 function reject(response: Response, resource: Resource): GitHubError | undefined {
-  const { status } = response
+  const { status, headers } = response
 
   if (status === 404) {
     return new GitHubError('unavailable', 'The public repository or its default branch is unavailable.', { status })
   }
 
   if (resource === 'commit' && status === 409) {
-    return new GitHubError('empty_repository', 'The repository has no commits.', { status })
+    return new GitHubError('emptyRepository', 'The repository has no commits.', { status })
   }
 
-  if (
-    status === 403 &&
-    (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after'))
-  ) {
-    return new GitHubError('rate_limited', 'GitHub rate limited the request.', { status })
+  if (status === 403 && (headers.get('x-ratelimit-remaining') === '0' || headers.has('retry-after'))) {
+    return new GitHubError('rateLimited', 'GitHub rate limited the request.', {
+      status,
+      retryAfterMs: retryAfterMs(headers),
+    })
   }
 
   return undefined

@@ -1,11 +1,18 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, expectTypeOf, test } from 'bun:test'
 import { ARTICLE_ERROR_CODES, ArticleError, extractArticle } from 'ritaglio/article'
 import { ARXIV_ERROR_CODES, ArxivError, extractArxiv } from 'ritaglio/arxiv'
-import { EXTRACTION_ERROR_CODES, isRitaglioError, RitaglioError } from 'ritaglio/errors'
-import { extractGitHub, GITHUB_ERROR_CODES, GitHubError } from 'ritaglio/github'
+import {
+  ERROR_CODES,
+  EXTRACTION_ERROR_CODES,
+  isRitaglioError,
+  RitaglioError,
+  type ErrorCodeOf,
+  type RitaglioErrorCode,
+} from 'ritaglio/errors'
+import { extractGitHub, GITHUB_ERROR_CODES, GitHubError, type GitHubErrorCode } from 'ritaglio/github'
 import { extractHuggingFace, HUGGINGFACE_ERROR_CODES, HuggingFaceError } from 'ritaglio/huggingface'
 import { extractReddit, REDDIT_ERROR_CODES, RedditError } from 'ritaglio/reddit'
-import { extractX, X_ERROR_CODES, XError } from 'ritaglio/x'
+import { extractX, X_ERROR_CODES, XError, type XErrorCode } from 'ritaglio/x'
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -17,13 +24,15 @@ interface Options {
 
 interface Source {
   moduleName: string
-  error: new (...args: never[]) => RitaglioError<string>
+  error: new (...args: never[]) => RitaglioError
   codes: readonly string[]
   contentType: string
   extract: (options: Options) => Promise<unknown>
-  /** The code for HTTP 401 and 403. FxEmbed uses both for posts that are not public. */
-  denied: string
+  /** The codes for HTTP 401 and 403 on the first request. Some providers use them for documents that are not public. */
+  denied: { 401: string; 403: string }
 }
+
+const accessDenied = { 401: 'accessDenied', 403: 'accessDenied' }
 
 const sources: [string, Source][] = [
   [
@@ -34,7 +43,7 @@ const sources: [string, Source][] = [
       codes: ARTICLE_ERROR_CODES,
       contentType: 'text/html',
       extract: async (options) => extractArticle('https://example.org/post', options),
-      denied: 'access_denied',
+      denied: accessDenied,
     },
   ],
   [
@@ -45,7 +54,7 @@ const sources: [string, Source][] = [
       codes: ARXIV_ERROR_CODES,
       contentType: 'text/html',
       extract: async (options) => extractArxiv('https://arxiv.org/abs/2506.11992', options),
-      denied: 'access_denied',
+      denied: accessDenied,
     },
   ],
   [
@@ -56,7 +65,7 @@ const sources: [string, Source][] = [
       codes: GITHUB_ERROR_CODES,
       contentType: 'application/json',
       extract: async (options) => extractGitHub('https://github.com/jkomyno/ritaglio', options),
-      denied: 'access_denied',
+      denied: accessDenied,
     },
   ],
   [
@@ -67,7 +76,8 @@ const sources: [string, Source][] = [
       codes: HUGGINGFACE_ERROR_CODES,
       contentType: 'application/json',
       extract: async (options) => extractHuggingFace('https://huggingface.co/openai/gpt-oss-20b', options),
-      denied: 'access_denied',
+      // Anonymously, the Hub answers 401 for repository metadata it will not show: missing or private.
+      denied: { 401: 'unavailable', 403: 'accessDenied' },
     },
   ],
   [
@@ -78,7 +88,7 @@ const sources: [string, Source][] = [
       codes: REDDIT_ERROR_CODES,
       contentType: 'application/json',
       extract: async (options) => extractReddit('https://redd.it/1y6f4ms', options),
-      denied: 'access_denied',
+      denied: accessDenied,
     },
   ],
   [
@@ -89,7 +99,8 @@ const sources: [string, Source][] = [
       codes: X_ERROR_CODES,
       contentType: 'application/json',
       extract: async (options) => extractX('https://x.com/i/status/1', options),
-      denied: 'unavailable',
+      // FxEmbed answers 401 and 403 for protected posts.
+      denied: { 401: 'unavailable', 403: 'unavailable' },
     },
   ],
 ]
@@ -139,11 +150,11 @@ describe.each(sources)('%s', (_name, source) => {
   test.each([
     [404, 'unavailable'],
     [410, 'unavailable'],
-    [401, source.denied],
-    [403, source.denied],
-    [429, 'rate_limited'],
-    [500, 'upstream_failure'],
-    [503, 'upstream_failure'],
+    [401, source.denied[401]],
+    [403, source.denied[403]],
+    [429, 'rateLimited'],
+    [500, 'upstreamFailure'],
+    [503, 'upstreamFailure'],
   ])('maps HTTP %i to %s and releases the unread body', async (status, code) => {
     let cancelled = false
     const body = new ReadableStream({
@@ -171,7 +182,7 @@ describe.each(sources)('%s', (_name, source) => {
     )
 
     expect(await failure(source.extract({ fetch: async () => response }))).toMatchObject({
-      code: 'response_too_large',
+      code: 'responseTooLarge',
       moduleName: source.moduleName,
     })
     expect(cancelled).toBe(true)
@@ -187,7 +198,7 @@ describe.each(sources)('%s', (_name, source) => {
     const headers = { 'Content-Type': source.contentType, 'Content-Length': String(64 * 1024 * 1024) }
     const error = await failure(source.extract({ fetch: async () => new Response(body, { headers }) }))
 
-    expect(error).toMatchObject({ code: 'response_too_large', status: 200 })
+    expect(error).toMatchObject({ code: 'responseTooLarge', status: 200 })
     expect(pulls).toBeLessThanOrEqual(1)
   })
 
@@ -196,6 +207,60 @@ describe.each(sources)('%s', (_name, source) => {
       code: 'timeout',
       moduleName: source.moduleName,
     })
+  })
+
+  test.each([-1, 0, Number.NaN, 2_147_483_648, -Infinity])(
+    'rejects timeoutMs %p as invalidOptions before any request',
+    async (timeoutMs) => {
+      let requested = false
+      const error = await failure(
+        source.extract({
+          timeoutMs,
+          fetch: async () => {
+            requested = true
+            return new Response(null, { status: 404 })
+          },
+        }),
+      )
+
+      expect(error).toBeInstanceOf(source.error)
+      expect(error).toMatchObject({ code: 'invalidOptions', moduleName: source.moduleName })
+      expect(requested).toBe(false)
+    },
+  )
+
+  test('treats an infinite timeoutMs as no deadline and still honors the caller signal', async () => {
+    const controller = new AbortController()
+    const reason = new Error('cancelled by caller')
+    const fetch: Fetch = async (url, init) => {
+      setTimeout(() => controller.abort(reason), 5)
+      return pending(url, init)
+    }
+
+    expect(await failure(source.extract({ fetch, signal: controller.signal, timeoutMs: Infinity }))).toBe(reason)
+  })
+
+  test('reports timeout even when the fetch ignores its signal', async () => {
+    const started = performance.now()
+    const error = await failure(source.extract({ fetch: async () => new Promise(() => {}), timeoutMs: 50 }))
+
+    expect(error).toMatchObject({ code: 'timeout', moduleName: source.moduleName })
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
+  test.each([
+    ['7', 7000],
+    ['Wed, 21 Oct 2015 07:28:00 GMT', 0],
+    ['soon', undefined],
+  ])('reads Retry-After %p as retryAfterMs %p', async (retryAfter, retryAfterMs) => {
+    const error = await failure(
+      source.extract({
+        fetch: async () => new Response(null, { status: 429, headers: { 'Retry-After': retryAfter } }),
+      }),
+    )
+
+    expect(error).toMatchObject({ code: 'rateLimited', status: 429 })
+    expect(error).toHaveProperty('retryAfterMs', retryAfterMs)
   })
 
   test("rethrows the caller's abort reason mid-request", async () => {
@@ -209,7 +274,7 @@ describe.each(sources)('%s', (_name, source) => {
     expect(await failure(source.extract({ fetch, signal: controller.signal }))).toBe(reason)
   })
 
-  test('reports a network failure as upstream_failure with its cause', async () => {
+  test('reports a network failure as upstreamFailure with its cause', async () => {
     const cause = new TypeError('fetch failed')
     const error = await failure(
       source.extract({
@@ -219,7 +284,7 @@ describe.each(sources)('%s', (_name, source) => {
       }),
     )
 
-    expect(error).toMatchObject({ code: 'upstream_failure', cause })
+    expect(error).toMatchObject({ code: 'upstreamFailure', cause })
   })
 
   test('identifies itself and sends no ambient credentials', async () => {
@@ -252,16 +317,140 @@ test.each(sources.filter(([name]) => name !== 'article'))(
       }),
     )
 
-    expect(error).toMatchObject({ code: 'upstream_failure', moduleName: source.moduleName })
+    expect(error).toMatchObject({ code: 'upstreamFailure', moduleName: source.moduleName })
     expect(requested).toHaveLength(1)
   },
 )
 
 test('isRitaglioError recognizes the structural shape and rejects other errors', () => {
-  const copy = Object.assign(new Error('from another bundle copy'), { moduleName: 'ritaglio/x', code: 'timeout' })
+  const copy = Object.assign(new Error('from another bundle copy'), {
+    moduleName: 'ritaglio/x',
+    code: 'timeout',
+    toJSON: () => ({}),
+  })
 
   expect(isRitaglioError(copy)).toBe(true)
+  expect(isRitaglioError(copy, 'ritaglio/x')).toBe(true)
+  expect(isRitaglioError(copy, 'ritaglio/github')).toBe(false)
   expect(isRitaglioError(new Error('plain'))).toBe(false)
+  expect(isRitaglioError(Object.assign(new Error('no toJSON'), { moduleName: 'ritaglio/x', code: 'timeout' }))).toBe(
+    false,
+  )
   expect(isRitaglioError({ moduleName: 'ritaglio/x', code: 'timeout', message: 'not an error' })).toBe(false)
   expect(isRitaglioError(Object.assign(new Error('other'), { moduleName: 'other/x', code: 'timeout' }))).toBe(false)
+  expect(isRitaglioError(Object.assign(new Error('proto'), { moduleName: 'toString', code: 'timeout' }))).toBe(false)
+})
+
+test('isRitaglioError rejects a code that does not belong to the module', () => {
+  const foreign = Object.assign(new Error('wrong code'), {
+    moduleName: 'ritaglio/github',
+    code: 'unsupportedContent',
+    toJSON: () => ({}),
+  })
+
+  expect(isRitaglioError(foreign)).toBe(false)
+  expect(isRitaglioError(new GitHubError('emptyRepository', 'No commits.'))).toBe(true)
+  expect(isRitaglioError(new GitHubError('emptyRepository', 'No commits.'), 'ritaglio/x')).toBe(false)
+})
+
+function advice(code: GitHubErrorCode): string {
+  switch (code) {
+    case 'invalidUrl':
+    case 'invalidOptions':
+      return 'fix the input'
+    case 'unavailable':
+    case 'accessDenied':
+    case 'emptyRepository':
+      return 'skip'
+    case 'rateLimited':
+    case 'timeout':
+    case 'upstreamFailure':
+      return 'retry'
+    case 'responseTooLarge':
+    case 'invalidDocument':
+      return 'report'
+    default: {
+      const exhaustive: never = code
+
+      return exhaustive
+    }
+  }
+}
+
+test('isRitaglioError narrows code to the exact list of its module', () => {
+  const error: unknown = new XError('unsupportedContent', 'Nothing to render.')
+
+  if (!isRitaglioError(error)) {
+    throw new Error('Expected a Ritaglio error')
+  }
+
+  expectTypeOf(error.code).toEqualTypeOf<RitaglioErrorCode>()
+
+  if (error.moduleName === 'ritaglio/x') {
+    expectTypeOf(error.code).toEqualTypeOf<XErrorCode>()
+  }
+
+  if (isRitaglioError(error, 'ritaglio/github')) {
+    expectTypeOf(error.code).toEqualTypeOf<ErrorCodeOf<'ritaglio/github'>>()
+  }
+
+  expect(GITHUB_ERROR_CODES.map(advice)).not.toContain(undefined)
+  expect(ERROR_CODES['ritaglio/github']).toBe(GITHUB_ERROR_CODES)
+})
+
+test('a serialized error keeps its message, code and retry hint', () => {
+  const error = new GitHubError('rateLimited', 'GitHub rate limited the request.', { status: 429, retryAfterMs: 1000 })
+
+  expect(JSON.parse(JSON.stringify(error))).toEqual({
+    name: 'GitHubError',
+    moduleName: 'ritaglio/github',
+    code: 'rateLimited',
+    message: 'GitHub rate limited the request.',
+    status: 429,
+    retryAfterMs: 1000,
+  })
+
+  const caught: unknown = error
+
+  if (!isRitaglioError(caught, 'ritaglio/github')) {
+    throw new Error('Expected a GitHub error')
+  }
+
+  expectTypeOf(caught.toJSON().code).toEqualTypeOf<GitHubErrorCode>()
+  expect(JSON.stringify(caught.toJSON())).toBe(JSON.stringify(error))
+  expect(new XError('timeout', 'Too slow.').toJSON()).toEqual({
+    name: 'XError',
+    moduleName: 'ritaglio/x',
+    code: 'timeout',
+    message: 'Too slow.',
+  })
+})
+
+test('GitHub reports when its rate limit resets', async () => {
+  const reset = Math.ceil(Date.now() / 1000) + 60
+  const error = await failure(
+    extractGitHub('https://github.com/jkomyno/ritaglio', {
+      fetch: async () =>
+        new Response(null, {
+          status: 403,
+          headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) },
+        }),
+    }),
+  )
+
+  expect(error).toMatchObject({ code: 'rateLimited', status: 403 })
+  expect(error).toHaveProperty('retryAfterMs', expect.any(Number))
+
+  const retryAfterMs = error instanceof GitHubError ? (error.retryAfterMs ?? 0) : 0
+
+  expect(retryAfterMs).toBeGreaterThan(55_000)
+  expect(retryAfterMs).toBeLessThanOrEqual(61_000)
+})
+
+test('names every error code in camelCase', () => {
+  for (const codes of Object.values(ERROR_CODES)) {
+    for (const code of codes) {
+      expect(code).toMatch(/^[a-z][a-zA-Z]*$/)
+    }
+  }
 })

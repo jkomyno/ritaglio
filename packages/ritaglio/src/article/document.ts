@@ -1,39 +1,8 @@
 import { webUrl } from '../internal/url'
 import { DomUtils, ElementType, parseDocument } from 'htmlparser2'
+import { omit, type Child, type Element } from '../internal/html-markdown/dom'
 
 import { articleMetadata, pageEntity, type ArticleMetadata } from './metadata'
-
-export type Element = NonNullable<ReturnType<typeof DomUtils.findOne>>
-export type Child = Element['children'][number]
-
-const excluded = new Set([
-  'nav',
-  'footer',
-  'script',
-  'style',
-  'template',
-  'noscript',
-  'button',
-  'form',
-  'dialog',
-  'iframe',
-  'head',
-])
-const clutter =
-  /(?:^|\s)(?:ad-slot|advertisement|cookie-banner|toc|sidebar|quicklinks|related-posts|share-buttons|social-share|image-modal|blog-labels|sr-only|visually-hidden|code-toolbar-buttons|linenos?|linenodiv)(?:$|\s)/i
-
-export function omit(node: Element): boolean {
-  const a = node.attribs
-
-  return (
-    excluded.has(node.name) ||
-    a.hidden !== undefined ||
-    a['aria-hidden'] === 'true' ||
-    /^(navigation|banner|contentinfo|dialog|complementary)$/.test(a.role ?? '') ||
-    /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)/i.test(a.style ?? '') ||
-    clutter.test((a.class ?? '') + ' ' + (a.id ?? ''))
-  )
-}
 
 // Recommendation cards sometimes sit inside the article itself. Keep prose
 // under the same heading when the section contains more than a list of links.

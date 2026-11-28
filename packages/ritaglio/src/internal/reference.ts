@@ -1,0 +1,58 @@
+import type { SourceId } from './options'
+
+/** What a URL refers to, before any request. `key` stays the same across URL spellings of one document. */
+export type UrlReference =
+  | ArticleReference
+  | ArxivReference
+  | GitHubReference
+  | HuggingFaceReference
+  | RedditReference
+  | XReference
+
+export type UrlReferenceOf<S extends SourceId> = Extract<UrlReference, { source: S }>
+
+export interface ArticleReference {
+  source: 'article'
+  /** `article:` and the URL without its fragment. */
+  key: string
+  url: string
+}
+
+export interface ArxivReference {
+  source: 'arxiv'
+  /** `arxiv:2506.11992`, or `arxiv:2506.11992v2` for a pinned version. */
+  key: string
+  id: string
+  version?: number
+  abstractUrl: string
+}
+
+export interface GitHubReference {
+  source: 'github'
+  /** `github:` and the lowercased `owner/name`. */
+  key: string
+  repository: string
+}
+
+export interface HuggingFaceReference {
+  source: 'huggingface'
+  /** `huggingface:model:owner/name` or `huggingface:dataset:owner/name`. */
+  key: string
+  repoType: 'model' | 'dataset'
+  id: string
+}
+
+export interface RedditReference {
+  source: 'reddit'
+  /** `reddit:` and the lowercased base36 post id. */
+  key: string
+  id: string
+}
+
+export interface XReference {
+  source: 'x'
+  /** `x:` and the status id. */
+  key: string
+  id: string
+  handle?: string
+}

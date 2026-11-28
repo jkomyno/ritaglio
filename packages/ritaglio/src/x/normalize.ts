@@ -1,32 +1,23 @@
 import { asRecord } from '../internal/record'
 import { XError } from './error'
-import type {
-  XContentAuthor,
-  XContentBlock,
-  XContentDocument,
-  XContentMedia,
-  XContentWarning,
-  XInlineMark,
-  XInlineSpan,
-  XPostReference,
-} from './types'
+import type { XAuthor, XBlock, XInlineMark, XInlineSpan, XMedia, XPost, XTarget, XWarning } from './types'
 
 const HTTPS_URL_CANDIDATE_RE = /https:\/\/[^\s<>"']+/giu
 const URL_TRAILING_PUNCTUATION_RE = /[,.!?;:]+$/u
 
-function trimUrlPunctuation(candidate: string): string {
-  const pairs = new Map([
-    [')', '('],
-    [']', '['],
-    ['}', '{'],
-  ])
+const CLOSING_PAIRS = new Map([
+  [')', '('],
+  [']', '['],
+  ['}', '{'],
+])
 
+function trimUrlPunctuation(candidate: string): string {
   let url = candidate
 
   while (url) {
     url = url.replace(URL_TRAILING_PUNCTUATION_RE, '')
     const closing = url.slice(-1)
-    const opening = pairs.get(closing)
+    const opening = CLOSING_PAIRS.get(closing)
 
     if (!opening) {
       break
@@ -54,14 +45,14 @@ function trimUrlPunctuation(candidate: string): string {
   return url
 }
 
-export function normalizeStatus(tweet: Record<string, unknown>, reference: XPostReference): XContentDocument {
+export function normalizeStatus(tweet: Record<string, unknown>, reference: XTarget): XPost {
   const author = normalizeAuthor(tweet.author, reference.handle)
-  const warnings: XContentWarning[] = []
+  const warnings: XWarning[] = []
   const article = asRecord(tweet.article)
   const isArticle = Boolean(article && asRecord(article.content))
   const isNote = tweet.isNoteTweet === true
-  const blocks: XContentBlock[] = []
-  const media: XContentMedia[] = []
+  const blocks: XBlock[] = []
+  const media: XMedia[] = []
 
   if (isArticle && article) {
     normalizeArticle(article, blocks, media, warnings)
@@ -73,15 +64,14 @@ export function normalizeStatus(tweet: Record<string, unknown>, reference: XPost
   const quote = normalizeQuote(tweet.quote, warnings)
 
   if (blocks.length === 0 && media.length === 0 && !quote) {
-    throw new XError('unsupported_content', 'The post has no supported public content.')
+    throw new XError('unsupportedContent', 'The post has no supported public content.')
   }
 
   const title = isArticle ? nonEmptyString(article?.title) : undefined
   const publishedAt = nonEmptyString(isArticle ? article?.createdAt : tweet.createdAt)
-  const document: XContentDocument = {
-    schemaVersion: 1,
+  const document: XPost = {
     id: reference.id,
-    kind: isArticle ? 'article' : isNote ? 'note' : 'post',
+    postType: isArticle ? 'article' : isNote ? 'note' : 'post',
     canonicalUrl:
       /^[A-Za-z0-9_]{1,15}$/.test(author.handle) && author.handle !== 'unknown'
         ? 'https://x.com/' + author.handle + '/status/' + reference.id
@@ -109,9 +99,9 @@ export function normalizeStatus(tweet: Record<string, unknown>, reference: XPost
 
 function normalizeArticle(
   article: Record<string, unknown>,
-  blocks: XContentBlock[],
-  media: XContentMedia[],
-  warnings: XContentWarning[],
+  blocks: XBlock[],
+  media: XMedia[],
+  warnings: XWarning[],
 ): void {
   const content = asRecord(article.content)
   const rawBlocks = Array.isArray(content?.blocks) ? content.blocks : []
@@ -153,7 +143,7 @@ function normalizeArticle(
             media.push(referencedMedia)
             blocks.push({ type: 'media', text: '', media: referencedMedia })
           } else {
-            warnings.push('unsupported_entity')
+            warnings.push('unsupportedEntity')
           }
         }
       } else if (type === 'TWEET' && typeof data?.tweetId === 'string' && /^\d+$/.test(data.tweetId)) {
@@ -168,10 +158,10 @@ function normalizeArticle(
 
           blocks.push({ type: 'code', text: fenced?.[3] ?? markdown, language: fenced?.[2] })
         } else {
-          warnings.push('unsupported_entity')
+          warnings.push('unsupportedEntity')
         }
       } else {
-        warnings.push('unsupported_entity')
+        warnings.push('unsupportedEntity')
       }
 
       continue
@@ -180,7 +170,7 @@ function normalizeArticle(
     const normalizedType = normalizeBlockType(draftType)
 
     if (!normalizedType) {
-      warnings.push('unsupported_block')
+      warnings.push('unsupportedBlock')
       continue
     }
 
@@ -189,7 +179,7 @@ function normalizeArticle(
     }
 
     const spans = normalizeSpans(text, block, entityMap, warnings)
-    const normalizedBlock: XContentBlock = {
+    const normalizedBlock: XBlock = {
       type: normalizedType.type,
       text,
     }
@@ -210,7 +200,7 @@ function normalizeArticle(
   }
 }
 
-function normalizePost(tweet: Record<string, unknown>, blocks: XContentBlock[], warnings: XContentWarning[]): void {
+function normalizePost(tweet: Record<string, unknown>, blocks: XBlock[], warnings: XWarning[]): void {
   const rawText = asRecord(tweet.rawText)
   const raw = stringValue(rawText?.text) ?? stringValue(tweet.rawText)
   const formatted = nonEmptyString(tweet.text)
@@ -226,13 +216,31 @@ function normalizePost(tweet: Record<string, unknown>, blocks: XContentBlock[], 
   const paragraphs = text.split(/\n{2,}/)
 
   let cursor = 0
+  let first = 0
 
   for (const paragraph of paragraphs) {
     const offset = text.indexOf(paragraph, cursor)
-    const paragraphSpans = spans
-      .filter((span) => span.offset >= offset && span.offset + span.length <= offset + paragraph.length)
-      .map((span) => ({ ...span, offset: span.offset - offset }))
-    const block: XContentBlock = {
+    const end = offset + paragraph.length
+    const paragraphSpans: XInlineSpan[] = []
+
+    // Spans are sorted by offset, so a span that starts before this paragraph fits no later one either.
+    while (first < spans.length && (spans[first]?.offset ?? end) < offset) {
+      first++
+    }
+
+    for (let index = first; index < spans.length; index++) {
+      const span = spans[index]
+
+      if (!span || span.offset >= end) {
+        break
+      }
+
+      if (span.offset + span.length <= end) {
+        paragraphSpans.push({ ...span, offset: span.offset - offset })
+      }
+    }
+
+    const block: XBlock = {
       type: 'paragraph',
       text: paragraph,
     }
@@ -247,7 +255,7 @@ function normalizePost(tweet: Record<string, unknown>, blocks: XContentBlock[], 
 }
 
 function normalizeBlockType(type: string): {
-  type: XContentBlock['type']
+  type: XBlock['type']
   level?: 1 | 2 | 3
   list?: boolean
 } | null {
@@ -262,9 +270,9 @@ function normalizeBlockType(type: string): {
     case 'header-three':
       return { type: 'heading', level: 3 }
     case 'ordered-list-item':
-      return { type: 'ordered-list-item', list: true }
+      return { type: 'orderedListItem', list: true }
     case 'unordered-list-item':
-      return { type: 'unordered-list-item', list: true }
+      return { type: 'unorderedListItem', list: true }
     case 'blockquote':
       return { type: 'blockquote' }
     case 'code-block':
@@ -278,7 +286,7 @@ function normalizeSpans(
   text: string,
   block: Record<string, unknown>,
   entityMap: Map<string, Record<string, unknown>>,
-  warnings: XContentWarning[],
+  warnings: XWarning[],
 ): XInlineSpan[] {
   const spans: XInlineSpan[] = []
 
@@ -305,13 +313,13 @@ function normalizeSpans(
 
     if (type !== 'LINK') {
       if (type && type !== 'MEDIA') {
-        warnings.push('unsupported_entity')
+        warnings.push('unsupportedEntity')
       }
 
       continue
     }
 
-    const url = safeHttpsUrl(asRecord(entity?.data)?.url, 'unsafe_link_dropped', warnings)
+    const url = safeHttpsUrl(asRecord(entity?.data)?.url, 'unsafeLinkDropped', warnings)
 
     if (url) {
       spans.push({ offset, length, url })
@@ -321,7 +329,7 @@ function normalizeSpans(
   return withInferredHttpsLinks(text, spans)
 }
 
-function normalizeFacets(text: string, rawFacets: unknown, warnings: XContentWarning[]): XInlineSpan[] {
+function normalizeFacets(text: string, rawFacets: unknown, warnings: XWarning[]): XInlineSpan[] {
   const spans: XInlineSpan[] = []
 
   for (const facet of arrayOfRecords(rawFacets)) {
@@ -355,7 +363,7 @@ function normalizeFacets(text: string, rawFacets: unknown, warnings: XContentWar
     if (url) {
       spans.push({ offset: start, length: end - start, url })
     } else if (candidates.some((candidate) => nonEmptyString(candidate))) {
-      warnings.push('unsafe_link_dropped')
+      warnings.push('unsafeLinkDropped')
     }
   }
 
@@ -364,15 +372,23 @@ function normalizeFacets(text: string, rawFacets: unknown, warnings: XContentWar
 
 function withInferredHttpsLinks(text: string, spans: XInlineSpan[]): XInlineSpan[] {
   const inferred: XInlineSpan[] = []
+  const known = spans.toSorted((left, right) => left.offset - right.offset)
 
+  let next = 0
+  let reach = 0
+
+  // Matches arrive in order and never overlap, so the known spans that start before each match's end only grow.
   for (const match of text.matchAll(HTTPS_URL_CANDIDATE_RE)) {
     const matchedText = match[0]
     const linkText = trimUrlPunctuation(matchedText)
     const offset = match.index ?? 0
     const end = offset + linkText.length
-    const overlapsKnownSpan = spans.some((span) => span.offset < end && span.offset + span.length > offset)
 
-    if (!linkText || overlapsKnownSpan) {
+    for (let span = known[next]; span && span.offset < end; span = known[++next]) {
+      reach = Math.max(reach, span.offset + span.length)
+    }
+
+    if (!linkText || reach > offset) {
       continue
     }
 
@@ -386,7 +402,7 @@ function withInferredHttpsLinks(text: string, spans: XInlineSpan[]): XInlineSpan
   return [...spans, ...inferred].toSorted((left, right) => left.offset - right.offset)
 }
 
-function normalizeRootMedia(tweet: Record<string, unknown>, media: XContentMedia[], warnings: XContentWarning[]): void {
+function normalizeRootMedia(tweet: Record<string, unknown>, media: XMedia[], warnings: XWarning[]): void {
   const container = asRecord(tweet.media)
 
   for (const item of arrayOfRecords(container?.all)) {
@@ -398,8 +414,8 @@ function normalizeRootMedia(tweet: Record<string, unknown>, media: XContentMedia
   }
 }
 
-function indexArticleMedia(rawMedia: unknown, warnings: XContentWarning[]): Map<string, XContentMedia> {
-  const result = new Map<string, XContentMedia>()
+function indexArticleMedia(rawMedia: unknown, warnings: XWarning[]): Map<string, XMedia> {
+  const result = new Map<string, XMedia>()
 
   for (const item of arrayOfRecords(rawMedia)) {
     const normalized = normalizeArticleMedia(item, warnings)
@@ -420,18 +436,18 @@ function indexArticleMedia(rawMedia: unknown, warnings: XContentWarning[]): Map<
   return result
 }
 
-function normalizeArticleMedia(item: Record<string, unknown>, warnings: XContentWarning[]): XContentMedia | null {
+function normalizeArticleMedia(item: Record<string, unknown>, warnings: XWarning[]): XMedia | null {
   const info = asRecord(item.mediaInfo)
   const typeName = stringValue(info?.__typename)?.toLowerCase() ?? ''
 
   if (typeName.includes('image')) {
-    const url = safeHttpsUrl(info?.originalImgUrl, 'unsafe_media_dropped', warnings)
+    const url = safeHttpsUrl(info?.originalImgUrl, 'unsafeMediaDropped', warnings)
 
     if (!url) {
       return null
     }
 
-    const image: XContentMedia = { type: 'image', url }
+    const image: XMedia = { type: 'image', url }
     const altText = findAltText(info ?? {}, item)
 
     if (altText) {
@@ -451,15 +467,15 @@ function normalizeArticleMedia(item: Record<string, unknown>, warnings: XContent
           (numberValue(b.bitrate) ?? numberValue(b.bitRate) ?? 0) -
           (numberValue(a.bitrate) ?? numberValue(a.bitRate) ?? 0),
       )
-    const url = variants.map((variant) => safeHttpsUrl(variant.url, 'unsafe_media_dropped', warnings)).find(Boolean)
+    const url = variants.map((variant) => safeHttpsUrl(variant.url, 'unsafeMediaDropped', warnings)).find(Boolean)
 
     if (!url) {
       return null
     }
 
     const preview = asRecord(info?.previewImage)
-    const posterUrl = safeHttpsUrl(info?.originalImgUrl ?? preview?.originalImgUrl, 'unsafe_media_dropped', warnings)
-    const video: XContentMedia = { type: 'video', url }
+    const posterUrl = safeHttpsUrl(info?.originalImgUrl ?? preview?.originalImgUrl, 'unsafeMediaDropped', warnings)
+    const video: XMedia = { type: 'video', url }
 
     if (posterUrl) {
       video.posterUrl = posterUrl
@@ -474,28 +490,28 @@ function normalizeArticleMedia(item: Record<string, unknown>, warnings: XContent
     return video
   }
 
-  warnings.push('unsupported_entity')
+  warnings.push('unsupportedEntity')
   return null
 }
 
-function normalizeLooseMedia(item: Record<string, unknown>, warnings: XContentWarning[]): XContentMedia | null {
+function normalizeLooseMedia(item: Record<string, unknown>, warnings: XWarning[]): XMedia | null {
   const rawType = stringValue(item.type)?.toLowerCase() ?? ''
 
   if (!['photo', 'image', 'gif', 'video', 'animated_gif'].includes(rawType)) {
-    warnings.push('unsupported_entity')
+    warnings.push('unsupportedEntity')
     return null
   }
 
   const type = rawType === 'photo' || rawType === 'image' ? 'image' : 'video'
-  const url = safeHttpsUrl(item.url, 'unsafe_media_dropped', warnings)
+  const url = safeHttpsUrl(item.url, 'unsafeMediaDropped', warnings)
 
   if (!url) {
     return null
   }
 
   const posterUrl =
-    type === 'video' ? safeHttpsUrl(item.thumbnailUrl ?? item.posterUrl, 'unsafe_media_dropped', warnings) : undefined
-  const normalized: XContentMedia = { type, url }
+    type === 'video' ? safeHttpsUrl(item.thumbnailUrl ?? item.posterUrl, 'unsafeMediaDropped', warnings) : undefined
+  const normalized: XMedia = { type, url }
 
   if (posterUrl) {
     normalized.posterUrl = posterUrl
@@ -510,7 +526,7 @@ function normalizeLooseMedia(item: Record<string, unknown>, warnings: XContentWa
   return normalized
 }
 
-function normalizeQuote(rawQuote: unknown, warnings: XContentWarning[]): XContentDocument['quote'] | undefined {
+function normalizeQuote(rawQuote: unknown, warnings: XWarning[]): XPost['quote'] | undefined {
   const quote = asRecord(rawQuote)
   const text = nonEmptyString(quote?.text)
 
@@ -518,7 +534,7 @@ function normalizeQuote(rawQuote: unknown, warnings: XContentWarning[]): XConten
     return undefined
   }
 
-  const media: XContentMedia[] = []
+  const media: XMedia[] = []
 
   normalizeRootMedia(quote, media, warnings)
 
@@ -527,8 +543,8 @@ function normalizeQuote(rawQuote: unknown, warnings: XContentWarning[]): XConten
   }
 
   const author = normalizeAuthor(quote.author)
-  const url = safeHttpsUrl(quote.url, 'unsafe_link_dropped', warnings)
-  const normalized: NonNullable<XContentDocument['quote']> = {
+  const url = safeHttpsUrl(quote.url, 'unsafeLinkDropped', warnings)
+  const normalized: NonNullable<XPost['quote']> = {
     author,
     text: text ?? '',
     spans: withInferredHttpsLinks(text ?? '', []),
@@ -542,12 +558,12 @@ function normalizeQuote(rawQuote: unknown, warnings: XContentWarning[]): XConten
   return normalized
 }
 
-function normalizeAuthor(rawAuthor: unknown, fallbackHandle?: string): XContentAuthor {
+function normalizeAuthor(rawAuthor: unknown, fallbackHandle?: string): XAuthor {
   const author = asRecord(rawAuthor)
   const handle = nonEmptyString(author?.screenName) ?? fallbackHandle ?? 'unknown'
   const name = nonEmptyString(author?.name) ?? handle
   const avatarUrl = safeHttpsUrl(author?.avatarUrl)
-  const normalized: XContentAuthor = { name, handle }
+  const normalized: XAuthor = { name, handle }
 
   if (avatarUrl) {
     normalized.avatarUrl = avatarUrl
@@ -609,7 +625,7 @@ function validRange(text: string, offset: number, length: number): boolean {
   )
 }
 
-function safeHttpsUrl(value: unknown, warning?: XContentWarning, warnings?: XContentWarning[]): string | undefined {
+function safeHttpsUrl(value: unknown, warning?: XWarning, warnings?: XWarning[]): string | undefined {
   const raw = nonEmptyString(value)
 
   if (!raw) {
@@ -633,7 +649,7 @@ function safeHttpsUrl(value: unknown, warning?: XContentWarning, warnings?: XCon
   return undefined
 }
 
-function deduplicateMedia(media: XContentMedia[]): XContentMedia[] {
+function deduplicateMedia(media: XMedia[]): XMedia[] {
   const seen = new Set<string>()
 
   return media.filter((item) => {

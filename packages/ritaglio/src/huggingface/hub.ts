@@ -1,66 +1,41 @@
 import { HuggingFaceError } from './error'
 import { parseForeignJson, parseJson, type CamelCaseOptions } from '../internal/json'
 import { asRecord } from '../internal/record'
-import type { Session, Source } from '../internal/request'
-
-export interface ExtractHuggingFaceOptions {
-  env?: { readonly HF_TOKEN?: string | undefined } | Readonly<Record<string, string | undefined>>
-  revision?: string
-  fetch?: (url: string, init?: RequestInit) => Promise<Response>
-  signal?: AbortSignal
-  timeoutMs?: number
-}
-
-export type RepoKind = 'model' | 'dataset'
-
-export function validId(id: unknown): id is string {
-  return typeof id === 'string' && /^[\w-][\w.-]*(?:\/[\w-][\w.-]*)?$/.test(id) && !id.includes('..')
-}
-
-export function reference(input: string): { kind: RepoKind; id: string } {
-  const url = URL.canParse(input) ? new URL(input) : undefined
-  const parts = url?.pathname.replace(/^\/|\/$/g, '').split('/') ?? []
-  const kind = parts[0] === 'datasets' ? 'dataset' : 'model'
-
-  if (kind === 'dataset') {
-    parts.shift()
-  }
-
-  const id = parts.join('/')
-
-  if (
-    !url ||
-    url.origin !== 'https://huggingface.co' ||
-    url.username ||
-    url.password ||
-    !validId(id) ||
-    (kind === 'model' &&
-      /^(?:spaces|buckets|datasets|api|models|collections|papers|docs|organizations|settings)(?:\/|$)/.test(id))
-  ) {
-    throw new HuggingFaceError('invalid_url', 'Expected a Hugging Face model or dataset repository URL.')
-  }
-
-  return { kind, id }
-}
+import type { ReadRequest, Session, Source } from '../internal/request'
 
 export const HUGGING_FACE: Source = { name: 'Hugging Face', error: HuggingFaceError }
 
 const MAX_BYTES = 12 * 1024 * 1024
 
+/** How a Hub read treats a missing document: `info` is the repository metadata, `optional` a file that may be absent. */
+export type HubRead = 'required' | 'optional' | 'info'
+
 export function hubReader(
   session: Session,
   token: string | undefined,
-): (path: string, optional?: boolean) => Promise<string | undefined> {
-  const request = {
+): (path: string, read?: HubRead) => Promise<string | undefined> {
+  const request: ReadRequest = {
     accept: '*/*',
     maxBytes: MAX_BYTES,
     headers: token ? { Authorization: 'Bearer ' + token } : undefined,
   }
+  // Without a token, the Hub answers 401 for a repository that is missing or private. A public one is always readable.
+  const info: ReadRequest = {
+    ...request,
+    reject: ({ status }) =>
+      status === 401 && !token
+        ? new HuggingFaceError('unavailable', 'The public repository is unavailable.', { status })
+        : undefined,
+  }
 
-  return async (path, optional = false) => {
+  return async (path, read = 'required') => {
     const url = 'https://huggingface.co' + path
 
-    return optional ? (await session.readOptional(url, request))?.text : (await session.read(url, request)).text
+    if (read === 'optional') {
+      return (await session.readOptional(url, request))?.text
+    }
+
+    return (await session.read(url, read === 'info' ? info : request)).text
   }
 }
 
@@ -79,7 +54,7 @@ export function jsonObject(text: string | undefined, foreign = false): Record<st
   const record = asRecord(foreign ? parseForeignJson(text) : parseJson(text, HUB_JSON))
 
   if (!record) {
-    throw new HuggingFaceError('invalid_document', 'Expected a JSON object from Hugging Face.')
+    throw new HuggingFaceError('invalidDocument', 'Expected a JSON object from Hugging Face.')
   }
 
   return record

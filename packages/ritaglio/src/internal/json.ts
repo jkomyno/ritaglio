@@ -20,7 +20,7 @@ const converted = new Map<string, string>()
  * Parses provider JSON and renames every object key to camelCase. This is the only place `src/` parses JSON, so
  * code after the parse reads `fullName`, never `full_name`. See {@link camelCaseKeys} for the conversion rules.
  *
- * @throws {SyntaxError} For malformed JSON. `runExtraction` reports it as `invalid_document`.
+ * @throws {SyntaxError} For malformed JSON. `runExtraction` reports it as `invalidDocument`.
  */
 export function parseJson(text: string, options?: CamelCaseOptions): unknown {
   return camelCaseKeys(JSON.parse(text), options)

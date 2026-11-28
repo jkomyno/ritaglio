@@ -1,6 +1,6 @@
 # Ritaglio
 
-Use Bun workspaces and the tool versions pinned in mise: Bun 1.4.5 installs dependencies and runs tests, and Node.js 24.11.0 is the runtime `engines` declares. Ship ESM only. Expose a source through one package subpath. Keep fetching, provider wire formats, normalization, and Markdown rendering private to its module. Callers should only need a URL and extraction options.
+Use Bun workspaces and the tool versions pinned in mise: Bun 1.4.5 installs dependencies and runs tests, and Node.js 24.11.0 is the runtime `engines` declares. Ship ESM only. Expose a source through one package subpath. The root `ritaglio` entry only classifies URLs and lazy-imports a source; it never fetches or parses. Keep fetching, provider wire formats, normalization, and Markdown rendering private to its module. Callers should only need a URL and extraction options.
 
 Run tests with Bun and import assertions from `bun:test`. Exercise the public subpath with deterministic fixtures and an injected fetch. Keep live checks explicit. Run `bun run lint:ci`, `bun run typecheck`, `bun run test`, `bun run build`, `bun run check:exports`, and `bun run test:node` before pushing.
 

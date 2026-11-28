@@ -57,7 +57,7 @@ test('renders note text and rich spans across paragraphs', async () => {
     },
   })
 
-  expect(posts[0]?.kind).toBe('note')
+  expect(posts[0]?.postType).toBe('note')
   expect(markdown).toContain('Intro\n\n**bold** [docs](<https://example.org/full>)')
 })
 
@@ -106,7 +106,7 @@ test('preserves article block order, inline styles, code fences, embedded posts 
     },
   })
 
-  expect(posts[0]?.kind).toBe('article')
+  expect(posts[0]?.postType).toBe('article')
   expect(posts[0]?.media.map((media) => media.type)).toEqual(['image', 'video'])
   expect(markdown).toContain(
     '# Field notes\n\nBy writer (@writer)\n\n![Image](<https://cdn.example/cover.jpg>)\n\n## Tools\n\nVisit _[docs](<https://example.org/docs>)_\n\n[Video](<https://cdn.example/high.mp4>)\n\n````\nbefore ``` after\n````\n\n[https://x.com/i/status/45](<https://x.com/i/status/45>)',
@@ -123,7 +123,7 @@ test('drops unsafe media and reports skipped article blocks', async () => {
     },
   })
 
-  expect(posts[0]?.warnings).toEqual(['unsafe_media_dropped', 'unsupported_block'])
+  expect(posts[0]?.warnings).toEqual(['unsafeMediaDropped', 'unsupportedBlock'])
   expect(markdown).not.toContain('javascript')
 })
 

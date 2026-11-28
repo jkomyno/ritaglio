@@ -1,11 +1,11 @@
 import { escapeMarkdown, formatDestination, longestBacktickRun, wrapInlineCode } from '../internal/markdown'
 import { partitionSpannedText } from './spans'
-import type { XContentBlock, XContentDocument, XContentMedia, XInlineSpan } from './types'
+import type { XBlock, XInlineSpan, XMedia, XPost } from './types'
 
-export function serializeXContent(document: XContentDocument): string {
+export function serializeXContent(document: XPost): string {
   const sections: string[] = []
 
-  if (document.kind === 'article' && document.title) {
+  if (document.postType === 'article' && document.title) {
     sections.push(`# ${escapeMarkdown(document.title)}`)
     sections.push(formatByline(document.author.name, document.author.handle))
   }
@@ -16,7 +16,7 @@ export function serializeXContent(document: XContentDocument): string {
     sections.push(renderedBlocks)
   }
 
-  if (document.kind !== 'article') {
+  if (document.postType !== 'article') {
     sections.push(...document.media.map(renderMedia))
   }
 
@@ -42,7 +42,7 @@ export function serializeXContent(document: XContentDocument): string {
   return `${sections.join('\n\n').trim()}\n`
 }
 
-function renderMedia(media: XContentMedia): string {
+function renderMedia(media: XMedia): string {
   const alt = escapeMarkdown(media.altText || (media.type === 'image' ? 'Image' : 'Video poster'))
 
   if (media.type === 'image') {
@@ -55,7 +55,7 @@ function renderMedia(media: XContentMedia): string {
   return videoParts.join('\n\n')
 }
 
-function renderBlocks(blocks: XContentBlock[]): string {
+function renderBlocks(blocks: XBlock[]): string {
   const rendered: Array<{ content: string; list: boolean }> = []
 
   for (const block of blocks) {
@@ -79,7 +79,7 @@ function renderBlocks(blocks: XContentBlock[]): string {
   }, '')
 }
 
-function renderBlock(block: XContentBlock): string {
+function renderBlock(block: XBlock): string {
   if (block.type === 'media' && block.media) {
     return renderMedia(block.media)
   }
@@ -93,9 +93,9 @@ function renderBlock(block: XContentBlock): string {
   switch (block.type) {
     case 'heading':
       return `${'#'.repeat(block.level ?? 2)} ${content}`
-    case 'ordered-list-item':
+    case 'orderedListItem':
       return renderListItem('1. ', block.depth ?? 0, content)
-    case 'unordered-list-item':
+    case 'unorderedListItem':
       return renderListItem('- ', block.depth ?? 0, content)
     case 'blockquote':
       return content
@@ -148,8 +148,8 @@ function escapeLineLeadingBlockMarker(line: string): string {
   return line
 }
 
-function isListBlock(block: XContentBlock): boolean {
-  return block.type === 'ordered-list-item' || block.type === 'unordered-list-item'
+function isListBlock(block: XBlock): boolean {
+  return block.type === 'orderedListItem' || block.type === 'unorderedListItem'
 }
 
 function renderListItem(marker: string, depth: number, content: string): string {

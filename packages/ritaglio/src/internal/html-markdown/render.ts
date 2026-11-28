@@ -1,8 +1,8 @@
-import { webUrl } from '../internal/url'
+import { webUrl } from '../url'
 import { DomUtils, ElementType } from 'htmlparser2'
-import { escapeMarkdown, formatDestination, longestBacktickRun, wrapInlineCode } from '../internal/markdown'
+import { escapeMarkdown, formatDestination, longestBacktickRun, wrapInlineCode } from '../markdown'
 import { articleSemantics } from './semantics'
-import { omit, type Child, type Element } from './document'
+import { omit, type Child, type Element } from './dom'
 
 const tableRow = (cells: string[]) => '| ' + cells.join(' | ') + ' |'
 
@@ -88,13 +88,23 @@ function codeText(node: Child): string {
   return parts.join('')
 }
 
-export interface ArticleContent {
+export interface HtmlMarkdown {
   markdown: string
   links: string[]
   images: string[]
 }
 
-export function renderContent(nodes: Child[], base: string, articleUrl: string, title: string): ArticleContent {
+/**
+ * Renders HTML nodes as Markdown. Relative links resolve against `base`, relative images against `imageBase`, and
+ * fragment links within `articleUrl` become footnotes. An `h1` equal to `title` is left out.
+ */
+export function renderContent(
+  nodes: Child[],
+  base: string,
+  articleUrl: string,
+  title: string,
+  imageBase: string = base,
+): HtmlMarkdown {
   const links = new Set<string>()
   const images = new Set<string>()
   const semantics = articleSemantics(nodes, base.split('#')[0] === articleUrl.split('#')[0])
@@ -177,7 +187,7 @@ export function renderContent(nodes: Child[], base: string, articleUrl: string, 
       const picture = node.parent?.type === ElementType.Tag && node.parent.name === 'picture' ? node.parent : undefined
       const source = picture && DomUtils.findOne((n) => n.name === 'source', picture.children)?.attribs.srcset
       const src = [a['data-src'], a['data-lazy-src'], a.src, a.data, srcset, source?.trim().split(/[\s,]+/)[0]]
-        .map((s) => webUrl(s, base))
+        .map((s) => webUrl(s, imageBase))
         .find(Boolean)
 
       if (!src || (a.width === '1' && a.height === '1')) {

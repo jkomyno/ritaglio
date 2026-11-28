@@ -1,11 +1,13 @@
 # `ritaglio/article`
 
-`extractArticle(url, options)` reads a public HTML article without a browser or JavaScript execution.
+`extractArticle(url, options)` reads a public HTML article without a browser or JavaScript execution. `extract` sends here every http(s) URL that no dedicated source accepts.
 
-Fields: `markdown` (reading order, with headings, code, links, images, captions, lists, tables, and TeX when present), `title`, `canonicalUrl`, `authors` (publisher order; empty means none declared), `publishedAt`, `language`, `description`, `thumbnailUrl`, `links`, `images`, `source` (`'page'` or `'feed'`), and `feedUrl`.
+Fields beyond the shared ones: `authors` (publisher order; empty means none declared), `publishedAt`, `language`, `description`, `thumbnailUrl`, `bodyFrom` (`'page'` or `'feed'`), and `feedUrl`.
 
-Options: `feed` (`'auto'` by default, `'prefer'`, or `'off'`), `fetch`, `signal`, `timeoutMs`.
+Setting: `feed` (`'auto'` by default, `'prefer'`, or `'off'`). Pass it as `{ article: { feed } }` to `extract`, or at the top level to `extractArticle`.
 
-- `feed: 'auto'` tries an advertised RSS or Atom feed when the page body is under 320 Markdown characters. A feed entry counts only when its URL matches the requested, redirected, or canonical URL.
-- A document over 8 MiB throws `response_too_large`. A successful PDF throws `invalid_document`. An HTTP 403 throws `access_denied`.
-- Article requests follow redirects to any origin and send no credentials.
+- `citationUrl` is the page's canonical URL. `title` falls back to it when the page has no title.
+- `feed: 'auto'` reads an advertised RSS or Atom feed when the page body is under 320 Markdown characters. A feed entry counts only when its URL matches the requested, redirected, or canonical URL.
+- Pages and feeds are decoded by their declared charset.
+- A document over 8 MiB throws `responseTooLarge`. A PDF response throws `invalidDocument`. An HTTP 403 throws `accessDenied`.
+- Article requests follow up to five redirects to any origin, each through the injected `fetch`, and send no credentials.

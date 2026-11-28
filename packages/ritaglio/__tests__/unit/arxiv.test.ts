@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { parseAST } from 'md4x/napi'
-import { extractArxiv, parseArxivUrl } from 'ritaglio/arxiv'
+import { extractArxiv } from 'ritaglio/arxiv'
 
 import { renderMarkdownMath } from '../render-math'
 
@@ -16,21 +16,6 @@ const inline =
 const display = '<math display="block" id="eq2" alttext="a+b"></math>'
 const markup = `<nav>skip navigation</nav><article class="ltx_document"><h1 class="ltx_title_document">Bounds &amp; sets</h1><section id="S1"><h2>Bounds</h2><p>Define ${inline} here.</p><table><tr><td>${display}</td><td>(1)</td></tr></table><p>See <a href="#eq2">the equation</a>.</p><figure><img src="2506.11992v1/plot.png" alt="A plot"><figcaption>Interval bounds</figcaption></figure></section></article><footer>skip footer</footer>`
 const html = (value: string) => new Response(value, { headers: { 'Content-Type': 'text/html; charset=UTF-8' } })
-test('resolves a shared paper identity for abstract, PDF, HTML and legacy URLs', () => {
-  for (const path of ['abs/2506.11992v1', 'html/2506.11992v1#S2', 'pdf/2506.11992v1.pdf?download=1']) {
-    expect(parseArxivUrl('https://www.arxiv.org/' + path)).toEqual({
-      id: '2506.11992',
-      version: 1,
-      abstractUrl: abstractUrl + 'v1',
-    })
-  }
-
-  expect(parseArxivUrl('https://arxiv.org/pdf/hep-th/9901001v2')).toEqual({
-    id: 'hep-th/9901001',
-    version: 2,
-    abstractUrl: 'https://arxiv.org/abs/hep-th/9901001v2',
-  })
-})
 test.each([
   'https://arxiv.org.evil.org/abs/2506.11992',
   'http://arxiv.org/abs/2506.11992',
@@ -38,8 +23,14 @@ test.each([
   'https://arxiv.org/abs/2506.11992v0',
   'https://arxiv.org/pdf/2500.11992',
   'https://arxiv.org/abs/2506.11992.pdf',
-])('rejects %s', (input) => {
-  expect(() => parseArxivUrl(input)).toThrow(expect.objectContaining({ code: 'invalid_url' }))
+])('rejects %s before fetching', async (input) => {
+  const result = await extractArxiv(input, {
+    fetch: async () => {
+      throw new Error('Unexpected request')
+    },
+  }).catch((error: unknown) => error)
+
+  expect(result).toMatchObject({ code: 'invalidUrl', moduleName: 'ritaglio/arxiv' })
 })
 test('pins the retrieved version and keeps equations, locations, caption and surrounding prose', async () => {
   const requests: string[] = []
@@ -99,12 +90,12 @@ test('rejects a response for another revision', async () => {
     (error: unknown) => error,
   )
 
-  expect(result).toMatchObject({ code: 'invalid_document' })
+  expect(result).toMatchObject({ code: 'invalidDocument' })
 })
 test.each([
   [404, 'unavailable'],
-  [429, 'rate_limited'],
-  [503, 'upstream_failure'],
+  [429, 'rateLimited'],
+  [503, 'upstreamFailure'],
 ] as const)('reports HTTP %i', async (status, code) => {
   expect(
     await extractArxiv(abstractUrl, { fetch: async () => new Response(null, { status }) }).catch(
@@ -117,7 +108,7 @@ test('a rate limit on the paper body is surfaced', async () => {
     fetch: async (url) => (url === abstractUrl ? html(meta + link) : new Response(null, { status: 429 })),
   }).catch((error: unknown) => error)
 
-  expect(result).toMatchObject({ code: 'rate_limited' })
+  expect(result).toMatchObject({ code: 'rateLimited' })
 })
 
 test('preserves original MathML and a section locator when no TeX is available', async () => {
@@ -140,7 +131,7 @@ test.each(['', '<main>Try again</main>', '<article class="ltx_document"></articl
       fetch: async (url) => html(url === abstractUrl ? meta + link : body),
     }).catch((error: unknown) => error)
 
-    expect(result).toMatchObject({ code: 'invalid_document' })
+    expect(result).toMatchObject({ code: 'invalidDocument' })
   },
 )
 

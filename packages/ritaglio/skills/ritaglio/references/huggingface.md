@@ -1,14 +1,15 @@
 # `ritaglio/huggingface`
 
-`extractHuggingFace(url, options)` reads a public model or dataset card pinned to a revision, without downloading weights or dataset shards.
+`extractHuggingFace(url, options)` reads a public model or dataset card pinned to a revision, without downloading weights or dataset files.
 
-Fields: `kind` (`'model'` or `'dataset'`; check it before reading `model` or `dataset`), `id`, `canonicalUrl`, `commit`, `revisionUrl`, `tags`, `languages`, `licenses`, `markdown`, `card` (`markdown`, `sourceUrl`), `cardData`, `revisionBytes`, `usedStorageBytes`, and optional `likes`, `downloads`, `gated`.
+Fields beyond the shared ones: `repoType` (`'model'` or `'dataset'`; check it before reading `model` or `dataset`), `id` (also the `title`), `commit`, `revisionUrl`, `tags`, `languages`, `licenses`, `card` (`sourceUrl`, `authorMarkdown`), `cardData`, `revisionBytes`, `usedStorageBytes`, and optional `likes`, `downloads`, `gated`.
 
-Models add `model.architectures`, `modelType`, `contextLength`, `quantization`, `parameters` (`byDtype`, `knownByDtype`), `baseModels`, `variants`, and `config`. Datasets add `dataset.configurations` with their splits.
+Models add `model.task`, `library`, `architectures`, `modelType`, `contextLength`, `quantization`, `parameters` (`byDtype`, `knownByDtype`), `baseModels`, `variants`, and `config`. Datasets add `dataset.tasks`, `formats`, `sizeCategories`, and `configurations` with their splits.
 
-Options: `revision` (branch, tag, or commit), `env` (`HF_TOKEN`), `fetch`, `signal`, `timeoutMs`.
+Setting: `revision` (branch, tag, or commit). Pass it as `{ huggingface: { revision } }` to `extract`. An empty string, `.`, or `..` throws `invalidOptions`. Credentials: `env.HF_TOKEN`.
 
+- `citationUrl` is `card.sourceUrl`, pinned to `commit`, or `revisionUrl` when there is no card.
+- `markdown` holds searchable metadata and the card with its HTML converted to Markdown. `card.authorMarkdown` is the card body as written. Treat it as untrusted.
 - `cardData` and `model.config` keep their authors' keys. Do not expect camelCase there.
-- Cite `card.sourceUrl`, which is pinned to `commit`.
-- A gated repository still returns metadata when its files are restricted.
+- Without a token, a missing or private repository throws `unavailable`. A gated repository still returns metadata when its files are restricted.
 - `isSafetensorsDtype` and `isGgufFileEncoding` narrow unknown values to typed labels.

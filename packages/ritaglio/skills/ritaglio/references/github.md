@@ -1,11 +1,12 @@
 # `ritaglio/github`
 
-`extractGitHub(url, options)` reads a public repository's metadata and its README at the default branch's current commit.
+`extractGitHub(url, options)` reads a public repository's metadata and its README at the default branch's current commit. It accepts repository root URLs only. `extract` sends other GitHub URLs, such as issues, to `ritaglio/article`.
 
-Fields: `repository`, `canonicalUrl`, `description`, `topics`, `stars`, `defaultBranch`, `commit`, `markdown`, `readme` (`path`, `markdown`, `sourceUrl`, `links`, `images`), and `links`.
+Fields beyond the shared ones: `repository` (`owner/name`, also the `title`), `description`, `defaultBranch`, `topics`, `stars`, `commit`, and `readme` (`path`, `sourceUrl`, `markdown`; absent without a README).
 
-Options: `env` (`GH_TOKEN`), `fetch`, `signal`, `timeoutMs`.
+Setting: none. Credentials: `env.GH_TOKEN`, then `env.GITHUB_TOKEN`.
 
-- Cite `readme.sourceUrl`, which is pinned to `commit`. Use `canonicalUrl` for the repository itself.
-- A repository without a README returns `readme: undefined`. A repository without commits throws `empty_repository`.
-- Anonymous requests share GitHub's low rate limit. Pass `env.GH_TOKEN` when you see `rate_limited`.
+- `citationUrl` is `readme.sourceUrl`, pinned to `commit`, or the tree at `commit` when there is no README. `canonicalUrl` is the repository page.
+- `links` and `images` come from the README.
+- A repository without commits throws `emptyRepository`.
+- Anonymous requests share GitHub's low rate limit. On `rateLimited`, pass a token in `env`, or wait `retryAfterMs`.

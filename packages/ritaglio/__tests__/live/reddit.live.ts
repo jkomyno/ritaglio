@@ -14,7 +14,7 @@ describe.each(['keyless', 'OAuth'] as const)('%s submissions', (mode) => {
         options,
       )
 
-      expect(post.kind).toBe('link')
+      expect(post.postType).toBe('link')
       expect(post.title).toBe('Announcing TypeScript 7.0')
       expect(post.author).toBe('DanielRosenwasser')
       expect(post.destinationUrl).toBe('https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/')
@@ -32,8 +32,8 @@ describe.each(['keyless', 'OAuth'] as const)('%s submissions', (mode) => {
         options,
       )
 
-      expect(post.kind).toBe('self')
-      expect(post.body).toMatch(/\|?\s*ubatch\s*\|\s*each tensor/i)
+      expect(post.postType).toBe('self')
+      expect(post.authorMarkdown).toMatch(/\|?\s*ubatch\s*\|\s*each tensor/i)
       expect(post.markdown).toContain('llama-server.exe')
       expect(post.markdown).toContain('25.8 GB')
     },
@@ -49,7 +49,7 @@ describe.each(['keyless', 'OAuth'] as const)('%s submissions', (mode) => {
       )
 
       expect(post.title).toContain('Introducing Claude Opus 5.5')
-      expect(post.body).toContain('External evaluators')
+      expect(post.authorMarkdown).toContain('External evaluators')
       expect(
         post.links.some(
           (link) =>

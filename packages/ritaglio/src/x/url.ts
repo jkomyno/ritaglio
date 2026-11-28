@@ -1,24 +1,16 @@
-import { XError } from './error'
-
-import type { XPostReference } from './types'
+import type { UrlReferenceOf } from '../internal/reference'
 
 const ALLOWED_HOSTS = new Set(['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'])
 const HANDLE_PATTERN = /^[A-Za-z0-9_]{1,15}$/
 const ID_PATTERN = /^\d+$/
 
-export function parseXPostUrl(input: string): XPostReference {
-  if (input.length > 2_048) {
-    throw invalidUrl()
+/** Matches a public X or Twitter post or article URL. Never throws. */
+export function matchXUrl(input: string): UrlReferenceOf<'x'> | undefined {
+  if (input.length > 2_048 || !URL.canParse(input)) {
+    return undefined
   }
 
-  let url: URL
-
-  try {
-    url = new URL(input)
-  } catch {
-    throw invalidUrl()
-  }
-
+  const url = new URL(input)
   const authority = /^https:\/\/([^/?#]+)/i.exec(input)?.[1]?.toLowerCase()
 
   if (
@@ -30,40 +22,21 @@ export function parseXPostUrl(input: string): XPostReference {
     url.password !== '' ||
     url.port !== ''
   ) {
-    throw invalidUrl()
+    return undefined
   }
 
-  const parts = url.pathname.split('/').filter(Boolean)
+  const [first, route, id, ...rest] = url.pathname.split('/').filter(Boolean)
 
-  if (parts.length !== 3 || (parts[1] !== 'status' && parts[1] !== 'article') || !ID_PATTERN.test(parts[2] ?? '')) {
-    throw invalidUrl()
+  if (
+    !first ||
+    !id ||
+    rest.length > 0 ||
+    (route !== 'status' && route !== 'article') ||
+    !ID_PATTERN.test(id) ||
+    (first !== 'i' && !HANDLE_PATTERN.test(first))
+  ) {
+    return undefined
   }
 
-  const first = parts[0]
-
-  if (!first || (first !== 'i' && !HANDLE_PATTERN.test(first))) {
-    throw invalidUrl()
-  }
-
-  const id = parts[2]
-
-  if (!id) {
-    throw invalidUrl()
-  }
-
-  const handle = first === 'i' ? undefined : first
-  const reference: XPostReference = {
-    id,
-    canonicalUrl: `https://x.com/${handle ?? 'i'}/status/${id}`,
-  }
-
-  if (handle) {
-    reference.handle = handle
-  }
-
-  return reference
-}
-
-function invalidUrl(): XError {
-  return new XError('invalid_url', 'Provide a public X or Twitter post or article URL.')
+  return first === 'i' ? { source: 'x', key: 'x:' + id, id } : { source: 'x', key: 'x:' + id, id, handle: first }
 }

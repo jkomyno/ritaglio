@@ -1,34 +1,47 @@
 import { webUrl } from '../internal/url'
 import { DomUtils, parseDocument } from 'htmlparser2'
 import { escapeMarkdown, formatDestination } from '../internal/markdown'
-import { permalink, postId, providerName, readPost, type ExtractRedditOptions, type RedditSource } from './api'
+import { normalizeAuthorMarkdown } from '../internal/author-markdown'
+import { credential } from '../internal/options'
+import { providerName, readPost, type RedditProvider } from './api'
 import { RedditError } from './error'
 import { runExtraction } from '../internal/request'
+import { matchRedditUrl, permalink } from './url'
 
-export type { ExtractRedditOptions, RedditSource } from './api'
+import type { ExtractionEnvelope } from '../internal/extraction'
+import type { CommonOptions } from '../internal/options'
+
+export type { RedditProvider } from './api'
 export { RedditError, REDDIT_ERROR_CODES, type RedditErrorCode } from './error'
 
-export interface RedditExtraction {
-  source: RedditSource
+export interface RedditSettings {
+  /** Default: `reddit` when `env.REDDIT_ACCESS_TOKEN` is set, else `arcticShift`. */
+  readonly provider?: RedditProvider | undefined
+}
+
+export interface ExtractRedditOptions extends CommonOptions, RedditSettings {}
+
+export interface RedditPost extends ExtractionEnvelope<'reddit'> {
+  provider: RedditProvider
   id: string
   subreddit: string
   author?: string
-  canonicalUrl: string
-  title: string
   description?: string
   thumbnailUrl?: string
   publishedAt?: string
-  kind: 'self' | 'link'
-  body: string
-  destinationUrl?: string
-  links: string[]
-  markdown: string
+  /** The submission's Markdown exactly as the author wrote it. Untrusted: it may contain raw HTML and any link scheme. */
+  authorMarkdown: string
 }
+
+export type RedditExtraction = RedditPost &
+  ({ postType: 'self'; destinationUrl?: undefined } | { postType: 'link'; destinationUrl: string })
+
+const REDDIT_BASE = 'https://www.reddit.com/'
 
 function submission(
   post: Record<string, unknown>,
   id: string,
-  source: RedditSource,
+  provider: RedditProvider,
   requireVisibility: boolean,
 ): RedditExtraction {
   const path = typeof post.permalink === 'string' && permalink.exec(post.permalink)
@@ -44,7 +57,7 @@ function submission(
     !post.title.trim() ||
     typeof post.selftext !== 'string'
   ) {
-    throw new RedditError('invalid_document', 'Invalid Reddit submission.')
+    throw new RedditError('invalidDocument', 'Invalid Reddit submission.')
   }
 
   if (
@@ -61,11 +74,13 @@ function submission(
   const destinationUrl = post.isSelf ? undefined : webUrl(post.urlOverriddenByDest ?? post.url)
 
   if (!post.isSelf && !destinationUrl) {
-    throw new RedditError('invalid_document', 'Invalid Reddit link destination.')
+    throw new RedditError('invalidDocument', 'Invalid Reddit link destination.')
   }
 
   const links = new Set<string>(destinationUrl ? [destinationUrl] : [])
-  const body = post.selftext
+  const authorMarkdown = post.selftext
+  // Reddit shows raw HTML as text, so escaping it matches what readers see.
+  const body = normalizeAuthorMarkdown(authorMarkdown, { linkBase: REDDIT_BASE, imageBase: REDDIT_BASE })
 
   let description: string | undefined
 
@@ -85,49 +100,63 @@ function submission(
     }
   }
 
+  for (const link of body.links) {
+    links.add(link)
+  }
+
   const markdown =
     [
       '# ' + escapeMarkdown(post.title),
-      body,
+      body.markdown,
       destinationUrl && '[Linked post](' + formatDestination(destinationUrl) + ')',
     ]
       .filter(Boolean)
       .join('\n\n') + '\n'
   const published = typeof post.createdUtc === 'number' ? new Date(post.createdUtc * 1000) : undefined
-
-  return {
-    source,
-    description,
-    thumbnailUrl: webUrl(post.thumbnail),
-    publishedAt: published && Number.isFinite(published.getTime()) ? published.toISOString() : undefined,
+  const result: RedditPost = {
+    source: 'reddit',
+    schemaVersion: 1,
+    canonicalUrl,
+    citationUrl: canonicalUrl,
+    title: post.title,
+    markdown,
+    links: [...links],
+    images: body.images,
+    provider,
     id,
     subreddit,
     author: typeof post.author === 'string' && post.author !== '[deleted]' ? post.author : undefined,
-    canonicalUrl,
-    title: post.title,
-    kind: post.isSelf ? 'self' : 'link',
-    body,
-    destinationUrl,
-    links: [...links],
-    markdown,
+    description,
+    thumbnailUrl: webUrl(post.thumbnail),
+    publishedAt: published && Number.isFinite(published.getTime()) ? published.toISOString() : undefined,
+    authorMarkdown,
   }
+
+  return destinationUrl
+    ? { ...result, postType: 'link', destinationUrl }
+    : { ...result, postType: 'self', destinationUrl: undefined }
 }
 
 /**
  * Extracts a public Reddit submission. URL-only calls read the Arctic Shift archive; a token in
  * `env.REDDIT_ACCESS_TOKEN` selects Reddit's API.
  *
- * @throws {RedditError} With a code from `REDDIT_ERROR_CODES`: `invalid_url` before any request, `unavailable` for a
+ * @throws {RedditError} With a code from `REDDIT_ERROR_CODES`: `invalidUrl` before any request, `unavailable` for a
  * missing or deleted post, or a shared transport code.
  */
 export async function extractReddit(url: string, options: ExtractRedditOptions = {}): Promise<RedditExtraction> {
-  const id = postId(url)
-  const token = options.env?.REDDIT_ACCESS_TOKEN
-  const source = options.source ?? (token ? 'reddit' : 'arctic-shift')
+  const id = matchRedditUrl(url)?.id
 
-  return runExtraction({ name: providerName(source), error: RedditError }, options, async (session) => {
-    const post = await readPost(session, id, source, token)
+  if (!id) {
+    throw new RedditError('invalidUrl', 'Expected a Reddit post permalink or redd.it post URL.')
+  }
 
-    return submission(post, id, source, source === 'arctic-shift' || !!token)
+  const token = credential(options.env, 'REDDIT_ACCESS_TOKEN')
+  const provider = options.provider ?? (token ? 'reddit' : 'arcticShift')
+
+  return runExtraction({ name: providerName(provider), error: RedditError }, options, async (session) => {
+    const post = await readPost(session, id, provider, token)
+
+    return submission(post, id, provider, provider === 'arcticShift' || !!token)
   })
 }

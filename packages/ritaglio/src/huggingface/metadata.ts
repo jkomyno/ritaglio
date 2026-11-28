@@ -1,6 +1,6 @@
 import { camelCaseKeys } from '../internal/json'
 import { asRecord } from '../internal/record'
-import { validId } from './hub'
+import { validId } from './url'
 import { ggufFilenamePrecision, isSafetensorsDtype, type SafetensorsDtype, type GgufFileEncoding } from './precision'
 
 export function strings(value: unknown): string[] {

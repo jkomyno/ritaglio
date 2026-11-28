@@ -3,6 +3,25 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Extract web articles, X and Reddit posts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown.",
+  "keywords": [
+    "markdown",
+    "extract",
+    "extraction",
+    "article",
+    "readability",
+    "rss",
+    "arxiv",
+    "github",
+    "readme",
+    "huggingface",
+    "model-card",
+    "reddit",
+    "x",
+    "twitter",
+    "llm",
+    "agent",
+    "rag"
+  ],
   "license": "MIT",
   "author": {
     "name": "Alberto Schiabel",
@@ -13,21 +32,36 @@
     "url": "git+https://github.com/jkomyno/ritaglio.git",
     "directory": "packages/ritaglio"
   },
+  "homepage": "https://github.com/jkomyno/ritaglio/tree/main/packages/ritaglio#readme",
+  "bugs": {
+    "url": "https://github.com/jkomyno/ritaglio/issues"
+  },
   "publishConfig": {
     "access": "public",
     "provenance": true
   },
   "files": [
-    "build",
+    "build/*.mjs",
+    "build/*.mjs.map",
+    "build/*.d.mts",
+    "build/*.d.mts.map",
     "skills",
     "src",
     "LICENSE",
     "README.md"
   ],
+  "sideEffects": false,
   "engines": {
     "node": ">=24.11.0"
   },
   "exports": {
+    ".": {
+      "import": {
+        "@ritaglio/source": "./src/index.ts",
+        "types": "./build/index.d.mts",
+        "default": "./build/index.mjs"
+      }
+    },
     "./errors": {
       "import": {
         "@ritaglio/source": "./src/errors/index.ts",
@@ -83,7 +117,8 @@
     "build:watch": "tsdown --watch",
     "clean": "rimraf build",
     "typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.json",
-    "check:exports": "attw --pack . --profile esm-only"
+    "check:exports": "attw --pack . --profile esm-only",
+    "prepack": "bun run build"
   },
   "devDependencies": {
     "@huggingface/hub": "2.18.0",

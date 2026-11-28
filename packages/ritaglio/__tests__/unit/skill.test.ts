@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import * as root from 'ritaglio'
 import * as article from 'ritaglio/article'
 import * as arxiv from 'ritaglio/arxiv'
 import { EXTRACTION_ERROR_CODES } from 'ritaglio/errors'
@@ -10,6 +11,7 @@ import * as x from 'ritaglio/x'
 import manifest from '../../package.json'
 
 const modules: Record<string, Record<string, unknown>> = {
+  ritaglio: root,
   'ritaglio/article': article,
   'ritaglio/arxiv': arxiv,
   'ritaglio/github': github,
@@ -38,12 +40,17 @@ test('the frontmatter follows the Agent Skills format', () => {
 })
 
 test('the import table lists every source subpath and its extract function', () => {
-  const rows = [...section('Pick the import').matchAll(/^\| `(ritaglio\/[a-z]+)`\s+\| `(\w+)`/gm)]
-  const sources = Object.keys(manifest.exports)
+  const rows = [...section('Pick the import').matchAll(/^\| `(ritaglio(?:\/[a-z]+)?)`\s+\| `(\w+)`/gm)]
+  const imports = Object.keys(manifest.exports)
     .filter((subpath) => subpath !== './errors')
-    .map((subpath) => 'ritaglio/' + subpath.slice(2))
+    .map((subpath) => (subpath === '.' ? 'ritaglio' : 'ritaglio/' + subpath.slice(2)))
+  const listed = rows.map(([, subpath]) => subpath)
 
-  expect(rows.map(([, subpath]) => subpath).toSorted()).toEqual(sources.toSorted())
+  // The root row is optional: every source subpath must have one.
+  expect(listed.filter((subpath) => subpath !== 'ritaglio').toSorted()).toEqual(
+    imports.filter((subpath) => subpath !== 'ritaglio').toSorted(),
+  )
+  expect(imports).toContain('ritaglio')
 
   for (const [, subpath, name] of rows) {
     expect(typeof modules[subpath][name]).toBe('function')
@@ -51,7 +58,7 @@ test('the import table lists every source subpath and its extract function', () 
 })
 
 test('the failure table documents exactly the codes the sources can throw', () => {
-  const documented = [...section('Handle failures').matchAll(/^\| `([a-z_]+)`/gm)].map(([, code]) => code)
+  const documented = [...section('Handle failures').matchAll(/^\| `([a-z][a-zA-Z]*)`/gm)].map(([, code]) => code)
   const thrown = new Set<string>(EXTRACTION_ERROR_CODES)
 
   for (const exports of Object.values(modules)) {

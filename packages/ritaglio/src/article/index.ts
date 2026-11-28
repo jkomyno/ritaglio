@@ -1,26 +1,34 @@
-import { webUrl } from '../internal/url'
 import { escapeMarkdown } from '../internal/markdown'
 import { ArticleError } from './error'
 import { runExtraction, type ReadRequest, type Source } from '../internal/request'
 import { parsePage } from './document'
 import { readEntry } from './feed'
-import { renderContent, type ArticleContent } from './markdown'
+import { renderContent } from '../internal/html-markdown/render'
+import { matchArticleUrl } from './url'
 
-import type { ArticleMetadata } from './metadata'
+import type { ExtractionEnvelope } from '../internal/extraction'
+import type { CommonOptions } from '../internal/options'
 
 export { ArticleError, ARTICLE_ERROR_CODES, type ArticleErrorCode } from './error'
 
-export interface ExtractArticleOptions {
-  fetch?: (url: string, init?: RequestInit) => Promise<Response>
-  signal?: AbortSignal
-  timeoutMs?: number
-  feed?: 'auto' | 'prefer' | 'off'
+export interface ArticleSettings {
+  /**
+   * `auto`, the default, reads an advertised RSS or Atom feed when the page body is thin. `prefer` uses a matching
+   * feed entry whenever there is one. `off` never reads the feed.
+   */
+  readonly feed?: 'auto' | 'prefer' | 'off' | undefined
 }
 
-export interface ArticleExtraction extends ArticleContent, ArticleMetadata {
-  title: string
-  canonicalUrl: string
-  source: 'page' | 'feed'
+export interface ExtractArticleOptions extends CommonOptions, ArticleSettings {}
+
+export interface ArticleExtraction extends ExtractionEnvelope<'article'> {
+  authors: string[]
+  publishedAt?: string
+  language?: string
+  description?: string
+  thumbnailUrl?: string
+  /** Whether the body came from the page or from a matching feed entry. */
+  bodyFrom: 'page' | 'feed'
   feedUrl?: string
 }
 
@@ -33,26 +41,28 @@ const PAGE: ReadRequest = {
   accept: PAGE_TYPES.join(', '),
   contentTypes: PAGE_TYPES,
   maxBytes: MAX_BYTES,
-  redirects: 'follow',
+  charset: 'html',
+  redirects: 'anyOrigin',
 }
 const FEED: ReadRequest = {
   accept: FEED_TYPES.join(', '),
   contentTypes: FEED_TYPES,
   maxBytes: MAX_BYTES,
-  redirects: 'follow',
+  charset: 'xml',
+  redirects: 'anyOrigin',
 }
 
 /**
  * Extracts a public HTML article as Markdown, falling back to a matching full-text RSS or Atom entry.
  *
- * @throws {ArticleError} With a code from `ARTICLE_ERROR_CODES`: `invalid_url` before any request,
- * `invalid_document` for a non-HTML response or a page without a readable body, or a shared transport code.
+ * @throws {ArticleError} With a code from `ARTICLE_ERROR_CODES`: `invalidUrl` before any request,
+ * `invalidDocument` for a non-HTML response or a page without a readable body, or a shared transport code.
  */
 export async function extractArticle(input: string, options: ExtractArticleOptions = {}): Promise<ArticleExtraction> {
-  const url = webUrl(input)
+  const url = matchArticleUrl(input)?.url
 
   if (!url) {
-    throw new ArticleError('invalid_url', 'Expected an absolute HTTP or HTTPS article URL.')
+    throw new ArticleError('invalidUrl', 'Expected an absolute HTTP or HTTPS article URL.')
   }
 
   return runExtraction(PUBLISHER, options, async (session) => {
@@ -63,7 +73,7 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
 
     let title = page.title
     let content = renderContent(page.nodes, page.base, document.url, title)
-    let source: ArticleExtraction['source'] = 'page'
+    let bodyFrom: ArticleExtraction['bodyFrom'] = 'page'
 
     if (feedUrl && policy !== 'off' && (policy === 'prefer' || content.markdown.length < 320)) {
       try {
@@ -73,7 +83,7 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
         if (entry && (policy === 'prefer' || entry.markdown.length > content.markdown.length)) {
           title = entry.title
           content = entry
-          source = 'feed'
+          bodyFrom = 'feed'
         }
       } catch (error) {
         // A broken feed can still accompany a perfectly usable page.
@@ -86,23 +96,27 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
     session.signal.throwIfAborted()
 
     if (!content.markdown) {
-      throw new ArticleError('invalid_document', 'The document contains no readable article body.')
+      throw new ArticleError('invalidDocument', 'The document contains no readable article body.')
     }
 
     const markdown = (title ? '# ' + escapeMarkdown(title) + '\n\n' : '') + content.markdown + '\n'
 
     return {
-      ...content,
-      markdown,
-      title,
+      source: 'article',
+      schemaVersion: 1,
       canonicalUrl,
-      feedUrl,
-      source,
+      citationUrl: canonicalUrl,
+      title: title || canonicalUrl,
+      markdown,
+      links: content.links,
+      images: content.images,
       authors: page.authors,
       publishedAt: page.publishedAt,
       language: page.language,
       description: page.description,
       thumbnailUrl: page.thumbnailUrl,
+      bodyFrom,
+      feedUrl,
     }
   })
 }

@@ -65,6 +65,53 @@ test('a post-only request never includes replies', async () => {
     },
   })
 
-  expect(result.thread).toBe('not_requested')
+  expect(result.thread).toBe('notRequested')
   expect(result.posts.map((post) => post.id)).toEqual([first])
+})
+
+test('skips a self-reply with nothing to render and keeps the rest of the thread', async () => {
+  const empty = { ...row(second, first), text: '' }
+  const result = await extractX(rootUrl, {
+    fetch: async () => Response.json({ code: 200, status: root, thread: [root, empty, row(third, second)] }),
+  })
+
+  expect(result.posts.map((post) => post.id)).toEqual([first, third])
+  expect(result.skippedPostIds).toEqual([second])
+  expect(result.markdown).toContain('post ' + third)
+})
+
+test('still fails when the root post has nothing to render', async () => {
+  const result = await extractX(rootUrl, {
+    fetch: async () => Response.json({ code: 200, status: { ...root, text: '' }, thread: [row(second, first)] }),
+  }).catch((error: unknown) => error)
+
+  expect(result).toMatchObject({ code: 'unsupportedContent', moduleName: 'ritaglio/x' })
+})
+
+test('describes the thread with the shared envelope', async () => {
+  const long = 'A '.repeat(60) + 'https://example.org/read'
+  const result = await extractX(rootUrl, {
+    fetch: async () =>
+      Response.json({
+        code: 200,
+        status: {
+          ...root,
+          author: { ...root.author, name: 'Writer' },
+          text: long,
+          media: { all: [{ type: 'photo', url: 'https://pbs.twimg.com/media/a.jpg' }] },
+        },
+        thread: [],
+      }),
+  })
+
+  expect(result).toMatchObject({
+    source: 'x',
+    schemaVersion: 1,
+    canonicalUrl: rootUrl,
+    citationUrl: rootUrl,
+    links: ['https://example.org/read'],
+    images: ['https://pbs.twimg.com/media/a.jpg'],
+    skippedPostIds: [],
+  })
+  expect(result.title).toBe('Writer on X: "' + 'A '.repeat(40).trimEnd() + '…"')
 })

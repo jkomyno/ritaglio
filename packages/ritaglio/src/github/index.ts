@@ -1,26 +1,30 @@
 import { parseJson } from '../internal/json'
 import { asRecord } from '../internal/record'
-import { apiClient, GITHUB, repositoryFromUrl, repositoryName, type ExtractGitHubOptions } from './api'
+import { apiClient, GITHUB } from './api'
 import { GitHubError } from './error'
 import { runExtraction } from '../internal/request'
 import { readReadme, type GitHubReadme } from './readme'
 import { escapeMarkdown } from '../internal/markdown'
+import { credential } from '../internal/options'
+import { matchGitHubUrl, repositoryName } from './url'
 
-export type { ExtractGitHubOptions } from './api'
+import type { ExtractionEnvelope } from '../internal/extraction'
+import type { CommonOptions } from '../internal/options'
+
 export { GitHubError, GITHUB_ERROR_CODES, type GitHubErrorCode } from './error'
 export type { GitHubReadme } from './readme'
 
-export interface GitHubExtraction {
+/** Reads `env.GH_TOKEN`, then `env.GITHUB_TOKEN`, as the gh CLI does. */
+export interface ExtractGitHubOptions extends CommonOptions {}
+
+export interface GitHubExtraction extends ExtractionEnvelope<'github'> {
   repository: string
-  canonicalUrl: string
   description: string | null
   defaultBranch: string
   topics: string[]
   stars: number
   commit: string
   readme?: GitHubReadme
-  markdown: string
-  links: string[]
 }
 
 function metadata(text?: string) {
@@ -41,12 +45,11 @@ function metadata(text?: string) {
     !value.topics.every((topic: unknown): topic is string => typeof topic === 'string') ||
     typeof value.stargazersCount !== 'number'
   ) {
-    throw new GitHubError('invalid_document', 'Invalid GitHub repository metadata.')
+    throw new GitHubError('invalidDocument', 'Invalid GitHub repository metadata.')
   }
 
   return {
     repository: value.fullName,
-    canonicalUrl: 'https://github.com/' + value.fullName,
     defaultBranch: value.defaultBranch,
     description: value.description,
     topics: value.topics,
@@ -57,14 +60,18 @@ function metadata(text?: string) {
 /**
  * Extracts a public GitHub repository's metadata and its README at the default branch's current commit.
  *
- * @throws {GitHubError} With a code from `GITHUB_ERROR_CODES`: `invalid_url` before any request, `empty_repository`
+ * @throws {GitHubError} With a code from `GITHUB_ERROR_CODES`: `invalidUrl` before any request, `emptyRepository`
  * for a repository without commits, or a shared transport code.
  */
 export async function extractGitHub(input: string, options: ExtractGitHubOptions = {}): Promise<GitHubExtraction> {
-  const requested = repositoryFromUrl(input)
+  const requested = matchGitHubUrl(input)?.repository
+
+  if (!requested) {
+    throw new GitHubError('invalidUrl', 'Expected a public GitHub repository URL.')
+  }
 
   return runExtraction(GITHUB, options, async (session) => {
-    const get = apiClient(session, options.env?.GH_TOKEN)
+    const get = apiClient(session, credential(options.env, 'GH_TOKEN', 'GITHUB_TOKEN'))
     const repo = metadata(await get('/repos/' + requested, 'application/vnd.github+json', 'repository'))
     const base = '/repos/' + repo.repository
     const commit = (
@@ -72,16 +79,33 @@ export async function extractGitHub(input: string, options: ExtractGitHubOptions
     )?.trim()
 
     if (!commit || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) {
-      throw new GitHubError('invalid_document', 'GitHub returned an invalid commit SHA.')
+      throw new GitHubError('invalidDocument', 'GitHub returned an invalid commit SHA.')
     }
 
     const html = await get(base + '/readme?ref=' + commit, 'application/vnd.github.html+json', 'readme')
-    const readme = html === undefined ? undefined : readReadme(html, repo.repository, commit)
+    const rendered = html === undefined ? undefined : readReadme(html, repo.repository, commit)
+    const canonicalUrl = 'https://github.com/' + repo.repository
     const markdown =
-      ['# ' + escapeMarkdown(repo.repository), repo.description && escapeMarkdown(repo.description), readme?.markdown]
+      [
+        '# ' + escapeMarkdown(repo.repository),
+        repo.description && escapeMarkdown(repo.description),
+        rendered?.readme.markdown,
+      ]
         .filter(Boolean)
         .join('\n\n') + '\n'
 
-    return { ...repo, commit, readme, markdown, links: readme?.links ?? [] }
+    return {
+      source: 'github',
+      schemaVersion: 1,
+      canonicalUrl,
+      citationUrl: rendered?.readme.sourceUrl ?? canonicalUrl + '/tree/' + commit,
+      title: repo.repository,
+      markdown,
+      links: rendered?.links ?? [],
+      images: rendered?.images ?? [],
+      ...repo,
+      commit,
+      readme: rendered?.readme,
+    }
   })
 }

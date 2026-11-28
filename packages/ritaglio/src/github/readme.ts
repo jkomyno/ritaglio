@@ -7,8 +7,13 @@ type Child = Element['children'][number]
 
 export interface GitHubReadme {
   path: string
+  /** The README file at the commit. */
   sourceUrl: string
   markdown: string
+}
+
+interface RenderedReadme {
+  readme: GitHubReadme
   links: string[]
   images: string[]
 }
@@ -31,7 +36,7 @@ function destination(input: string | undefined, file: URL, prefix: string): stri
   return prefix + url.pathname + url.search + url.hash
 }
 
-export function readReadme(html: string, repository: string, commit: string): GitHubReadme {
+export function readReadme(html: string, repository: string, commit: string): RenderedReadme {
   const root = DomUtils.findOne(
     (node) => node.attribs.id === 'readme' && !!node.attribs['data-path'],
     parseDocument(html).children,
@@ -39,7 +44,7 @@ export function readReadme(html: string, repository: string, commit: string): Gi
   const path = root?.attribs['data-path']
 
   if (!root || !path || path.split('/').some((part) => !part || part === '..' || part === '.')) {
-    throw new GitHubError('invalid_document', 'GitHub returned a README without a valid path.')
+    throw new GitHubError('invalidDocument', 'GitHub returned a README without a valid path.')
   }
 
   const file = new URL('/' + path.split('/').map(encodeURIComponent).join('/'), 'https://github.com')
@@ -203,11 +208,7 @@ export function readReadme(html: string, repository: string, commit: string): Gi
     return content
   }
 
-  return {
-    path,
-    sourceUrl: blob + file.pathname,
-    markdown: render(root).trim(),
-    links: [...links],
-    images: [...images],
-  }
+  const readme = { path, sourceUrl: blob + file.pathname, markdown: render(root).trim() }
+
+  return { readme, links: [...links], images: [...images] }
 }

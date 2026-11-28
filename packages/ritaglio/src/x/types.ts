@@ -1,18 +1,8 @@
-export type XContentKind = 'post' | 'note' | 'article'
+export type XPostType = 'post' | 'note' | 'article'
 
-export type XContentWarning =
-  | 'unsafe_link_dropped'
-  | 'unsafe_media_dropped'
-  | 'unsupported_block'
-  | 'unsupported_entity'
+export type XWarning = 'unsafeLinkDropped' | 'unsafeMediaDropped' | 'unsupportedBlock' | 'unsupportedEntity'
 
-export interface XPostReference {
-  id: string
-  handle?: string
-  canonicalUrl: string
-}
-
-export interface XContentAuthor {
+export interface XAuthor {
   name: string
   handle: string
   avatarUrl?: string
@@ -27,41 +17,48 @@ export interface XInlineSpan {
   url?: string
 }
 
-export interface XContentBlock {
-  type: 'paragraph' | 'heading' | 'ordered-list-item' | 'unordered-list-item' | 'blockquote' | 'code' | 'media'
+export interface XBlock {
+  type: 'paragraph' | 'heading' | 'orderedListItem' | 'unorderedListItem' | 'blockquote' | 'code' | 'media'
   text: string
-  media?: XContentMedia
+  media?: XMedia
   depth?: number
   language?: string
   level?: 1 | 2 | 3
   spans?: XInlineSpan[]
 }
 
-export interface XContentMedia {
+export interface XMedia {
   type: 'image' | 'video'
   url: string
   posterUrl?: string
   altText?: string
 }
 
-export interface XQuotedContent {
+export interface XQuote {
   spans: XInlineSpan[]
-  media: XContentMedia[]
-  author: XContentAuthor
+  media: XMedia[]
+  author: XAuthor
   text: string
   url?: string
 }
 
-export interface XContentDocument {
-  schemaVersion: 1
+/** One post of an extraction: the root post or a same-author reply. */
+export interface XPost {
   id: string
-  kind: XContentKind
+  postType: XPostType
   canonicalUrl: string
   title?: string
-  author: XContentAuthor
+  author: XAuthor
   publishedAt?: string
-  blocks: XContentBlock[]
-  media: XContentMedia[]
-  quote?: XQuotedContent
-  warnings: XContentWarning[]
+  blocks: XBlock[]
+  media: XMedia[]
+  quote?: XQuote
+  warnings: XWarning[]
+}
+
+/** The post a status response is normalized for. */
+export interface XTarget {
+  id: string
+  handle?: string
+  canonicalUrl: string
 }

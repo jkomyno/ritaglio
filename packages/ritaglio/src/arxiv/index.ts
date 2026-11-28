@@ -1,45 +1,35 @@
 import { wrapInlineCode } from '../internal/markdown'
 import { DomUtils, parseDocument } from 'htmlparser2'
 import { portableSource } from './math'
-import { escapeProse, joinInline, renderPaper, type ArxivFormula } from './paper'
+import { escapeProse, InlineJoiner, renderPaper, type ArxivFormula } from './paper'
 import { ArxivError } from './error'
-import { parseArxivUrl, type ArxivReference } from './reference'
+import { matchArxivUrl } from './url'
 import { runExtraction, type ReadRequest, type Session, type Source } from '../internal/request'
 
+import type { ExtractionEnvelope } from '../internal/extraction'
+import type { CommonOptions } from '../internal/options'
+import type { UrlReferenceOf } from '../internal/reference'
+
 export { ArxivError, ARXIV_ERROR_CODES, type ArxivErrorCode } from './error'
-export { parseArxivUrl, type ArxivReference } from './reference'
 export type { ArxivFormula } from './paper'
 
-export interface ExtractArxivOptions {
-  fetch?: (url: string, init?: RequestInit) => Promise<Response>
-  signal?: AbortSignal
-  timeoutMs?: number
-}
+export interface ExtractArxivOptions extends CommonOptions {}
 
-interface PaperMetadata {
+export interface ArxivPaper extends ExtractionEnvelope<'arxiv'> {
   id: string
   version: number
+  /** The abstract page of the retrieved version. */
   abstractUrl: string
   pdfUrl: string
-  title: string
   authors: string[]
   abstract: string
-  markdown: string
   formulas: ArxivFormula[]
-  links: string[]
 }
 
-export type ArxivExtraction = PaperMetadata &
+export type ArxivExtraction = ArxivPaper &
   ({ format: 'html'; htmlUrl: string } | { format: 'abstract'; htmlUrl?: undefined })
 
-function pinnedReference(url: string): ArxivReference | undefined {
-  try {
-    return parseArxivUrl(url)
-  } catch {
-    // A malformed upstream `og:url` makes the document invalid; the caller's URL was already accepted.
-    return undefined
-  }
-}
+type ArxivReference = UrlReferenceOf<'arxiv'>
 
 function readMetadata(html: string, reference: ArxivReference) {
   const doc = parseDocument(html)
@@ -50,8 +40,9 @@ function readMetadata(html: string, reference: ArxivReference) {
       .map((tag) => tag.attribs.content?.trim())
       .filter((value): value is string => Boolean(value))
   const url = values('og:url')[0] ?? ''
-  const pinned = url.startsWith('https://arxiv.org/abs/') ? pinnedReference(url) : undefined
-  const title = values('citation_title')[0]
+  // A malformed upstream `og:url` makes the document invalid; the caller's URL was already accepted.
+  const pinned = url.startsWith('https://arxiv.org/abs/') ? matchArxivUrl(url) : undefined
+  const title = values('citation_title')[0]?.replace(/[\r\n]+/g, ' ')
   const abstract = values('citation_abstract')[0]
 
   if (
@@ -61,7 +52,7 @@ function readMetadata(html: string, reference: ArxivReference) {
     !title ||
     !abstract
   ) {
-    throw new ArxivError('invalid_document', 'arXiv metadata does not identify the requested paper and version.')
+    throw new ArxivError('invalidDocument', 'arXiv metadata does not identify the requested paper and version.')
   }
 
   const authors = values('citation_author')
@@ -90,34 +81,37 @@ function readMetadata(html: string, reference: ArxivReference) {
 
 // Landing-page metadata contains plain TeX without the article's presentation MathML.
 function metadataMarkdown(text: string): string {
-  let markdown = ''
+  const markdown = new InlineJoiner()
+
   let offset = 0
   const spans = /\\\$|\$\$((?:\\.|[^$\\])+?)\$\$|\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$|\\\((.+?)\\\)|\\\[(.+?)\\\]/gs
 
   for (const match of text.matchAll(spans)) {
-    markdown = joinInline(markdown, escapeProse(text.slice(offset, match.index)))
+    markdown.join(escapeProse(text.slice(offset, match.index)))
     const tex = match[1] ?? match[2] ?? match[3] ?? match[4]
 
     if (!tex) {
-      markdown += '&#36;'
+      markdown.append('&#36;')
     } else if (!portableSource(tex)) {
-      markdown += wrapInlineCode(tex)
+      markdown.append(wrapInlineCode(tex))
     } else {
       const display = Boolean(match[1] || match[4])
 
-      markdown = joinInline(markdown, display ? '\n\n$$\n' + tex.trim() + '\n$$\n\n' : '$' + tex.trim() + '$')
+      markdown.join(display ? '\n\n$$\n' + tex.trim() + '\n$$\n\n' : '$' + tex.trim() + '$')
     }
 
     offset = match.index + match[0].length
   }
 
-  return joinInline(markdown, escapeProse(text.slice(offset)))
+  markdown.join(escapeProse(text.slice(offset)))
+  return markdown.toString()
 }
 
 const ARXIV: Source = { name: 'arXiv', error: ArxivError }
 
 const HTML: ReadRequest = {
   accept: 'text/html',
+  charset: 'html',
   contentTypes: ['text/html', 'application/xhtml+xml'],
   maxBytes: 16 * 1024 * 1024,
 }
@@ -127,8 +121,14 @@ async function readPaper(reference: ArxivReference, session: Session): Promise<A
   const metadata = readMetadata(landing, reference)
   const { htmlUrl, title, authors, abstract, pdfUrl, abstractUrl } = metadata
   const html = htmlUrl ? (await session.readOptional(htmlUrl, HTML))?.text : undefined
-  const header = '# ' + metadataMarkdown(title.replace(/[\r\n]+/g, ' ')) + '\n\n' + authors.map(escapeProse).join(' · ')
+  const header = '# ' + metadataMarkdown(title) + '\n\n' + authors.map(escapeProse).join(' · ')
   const footer = '[arXiv](<' + abstractUrl + '>) · [PDF](<' + pdfUrl + '>)'
+  const envelope = {
+    source: 'arxiv',
+    schemaVersion: 1,
+    canonicalUrl: 'https://arxiv.org/abs/' + metadata.id,
+    citationUrl: abstractUrl,
+  } as const
 
   if (html !== undefined && htmlUrl) {
     const doc = parseDocument(html, { withStartIndices: true, withEndIndices: true })
@@ -138,16 +138,17 @@ async function readPaper(reference: ArxivReference, session: Session): Promise<A
     )
 
     if (!article) {
-      throw new ArxivError('invalid_document', 'arXiv HTML has no paper article.')
+      throw new ArxivError('invalidDocument', 'arXiv HTML has no paper article.')
     }
 
     const body = renderPaper(article, html, htmlUrl)
 
     if (!body.markdown) {
-      throw new ArxivError('invalid_document', 'arXiv returned an empty article.')
+      throw new ArxivError('invalidDocument', 'arXiv returned an empty article.')
     }
 
     return {
+      ...envelope,
       ...metadata,
       ...body,
       htmlUrl,
@@ -157,11 +158,13 @@ async function readPaper(reference: ArxivReference, session: Session): Promise<A
   }
 
   return {
+    ...envelope,
     ...metadata,
     htmlUrl: undefined,
     format: 'abstract',
     formulas: [],
     links: [],
+    images: [],
     markdown: [header, '## Abstract', metadataMarkdown(abstract), footer].join('\n\n') + '\n',
   }
 }
@@ -169,11 +172,15 @@ async function readPaper(reference: ArxivReference, session: Session): Promise<A
 /**
  * Extracts a versioned arXiv paper as Markdown from its HTML rendering, or its abstract when arXiv offers only PDF.
  *
- * @throws {ArxivError} With a code from `ARXIV_ERROR_CODES`: `invalid_url` before any request, `unavailable` for a
+ * @throws {ArxivError} With a code from `ARXIV_ERROR_CODES`: `invalidUrl` before any request, `unavailable` for a
  * missing paper or version, or a shared transport code.
  */
 export async function extractArxiv(url: string, options: ExtractArxivOptions = {}): Promise<ArxivExtraction> {
-  const reference = parseArxivUrl(url)
+  const reference = matchArxivUrl(url)
+
+  if (!reference) {
+    throw new ArxivError('invalidUrl', 'Expected an HTTPS arXiv abstract, PDF, or HTML paper URL.')
+  }
 
   return runExtraction(ARXIV, options, async (session) => readPaper(reference, session))
 }

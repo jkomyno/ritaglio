@@ -24,13 +24,47 @@ function linkTarget(value: string | undefined, base: string): string | undefined
   return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : undefined
 }
 
-export function joinInline(left: string, right: string): string {
-  // Preserve a word or adjacent formula on either side of a dollar delimiter.
-  if ((left.endsWith('$') && /^[\p{L}\p{N}$]/u.test(right)) || (right.startsWith('$') && /[\p{L}\p{N}]$/u.test(left))) {
-    return left + '<!---->' + right
+/**
+ * Whether an empty HTML comment must separate `right` from text ending in `tail`, to preserve a word or adjacent
+ * formula on either side of a dollar delimiter. Only the last code point of `tail` matters, and two UTF-16 units
+ * cover an astral one.
+ */
+function needsSeparator(tail: string, right: string): boolean {
+  return (
+    (tail.endsWith('$') && /^[\p{L}\p{N}$]/u.test(right)) ||
+    (right.startsWith('$') && /[\p{L}\p{N}]$/u.test(tail.slice(-2)))
+  )
+}
+
+/** Joins inline Markdown in linear time. Checking the whole accumulated string on every append was quadratic. */
+export class InlineJoiner {
+  private readonly parts: string[] = []
+  private tail = ''
+
+  /** Appends `part`, separated from the text before it when a dollar delimiter would otherwise merge them. */
+  join(part: string): void {
+    if (!part) {
+      return
+    }
+
+    if (needsSeparator(this.tail, part)) {
+      this.parts.push('<!---->')
+    }
+
+    this.append(part)
   }
 
-  return left + right
+  /** Appends `part` as is. */
+  append(part: string): void {
+    if (part) {
+      this.parts.push(part)
+      this.tail = part
+    }
+  }
+
+  toString(): string {
+    return this.parts.join('')
+  }
 }
 
 export function escapeProse(value: string): string {
@@ -41,9 +75,10 @@ export function renderPaper(
   article: Element,
   html: string,
   htmlUrl: string,
-): { markdown: string; formulas: ArxivFormula[]; links: string[] } {
+): { markdown: string; formulas: ArxivFormula[]; links: string[]; images: string[] } {
   const formulas: ArxivFormula[] = []
   const links = new Set<string>()
+  const images = new Set<string>()
 
   function render(node: Child, section?: string, equationCell = false): string {
     if (node.type === ElementType.Text) {
@@ -106,7 +141,12 @@ export function renderPaper(
     if (tag === 'img') {
       const src = linkTarget(attrs.src, htmlUrl)
 
-      return src ? '![' + escapeMarkdown(attrs.alt || 'Figure') + '](' + formatDestination(src) + ')' : ''
+      if (!src) {
+        return ''
+      }
+
+      images.add(src)
+      return '![' + escapeMarkdown(attrs.alt || 'Figure') + '](' + formatDestination(src) + ')'
     }
 
     if (tag === 'br') {
@@ -131,11 +171,13 @@ export function renderPaper(
       return '\n\n' + items.map((child) => marker + render(child, section, equationCell).trim()).join('\n') + '\n\n'
     }
 
-    let inner = ''
+    const joiner = new InlineJoiner()
 
     for (const child of node.children) {
-      inner = joinInline(inner, render(child, section, equationCell))
+      joiner.join(render(child, section, equationCell))
     }
+
+    const inner = joiner.toString()
 
     if (!inner.trim()) {
       return inner
@@ -191,5 +233,5 @@ export function renderPaper(
     .replace(/\n(?:[ \t]*\n){2,}/g, '\n\n')
     .trim()
 
-  return { markdown, formulas, links: [...links] }
+  return { markdown, formulas, links: [...links], images: [...images] }
 }

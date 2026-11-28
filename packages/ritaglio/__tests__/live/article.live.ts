@@ -27,7 +27,7 @@ test('keeps the barcode snippet, diagram references and equations when RSS provi
   })
 
   expect(doc.feedUrl).toBe('https://jkomyno.dev/rss.xml')
-  expect(doc.source).toBe('page')
+  expect(doc.bodyFrom).toBe('page')
   expect(doc.markdown).toContain('```\n// Detecting barcode scanner input via inter-keystroke timing')
   expect(doc.markdown).toContain('[Full UPC-A barcode schematic for 042000032339]')
   expect(doc.markdown).toContain('$$\n\\begin{aligned}')
@@ -217,7 +217,7 @@ test('extracts the π0 paper and article sections when the publisher serves HTML
   const extraction = extractArticle(url, { fetch: async () => response, feed: 'off' })
 
   if (response.status === 429) {
-    expect(await extraction.catch((error: unknown) => error)).toMatchObject({ code: 'rate_limited' })
+    expect(await extraction.catch((error: unknown) => error)).toMatchObject({ code: 'rateLimited' })
     return
   }
 
@@ -237,7 +237,7 @@ test('extracts server-rendered OpenKernel rules or identifies an empty app shell
   const extraction = extractArticle(url, { fetch: async () => response, feed: 'off' })
 
   if (/<body[^>]*>\s*<div id="root">\s*<\/div>(?:\s*<script\b[^>]*>[\s\S]*?<\/script>)*\s*<\/body>/i.test(body)) {
-    expect(await extraction.catch((error: unknown) => error)).toMatchObject({ code: 'invalid_document' })
+    expect(await extraction.catch((error: unknown) => error)).toMatchObject({ code: 'invalidDocument' })
     return
   }
 
@@ -255,14 +255,14 @@ test('handles the ACM ePDF according to the publisher response', async () => {
 
   if ([401, 403].includes(response.status)) {
     expect(await extraction.catch((error: unknown) => error)).toMatchObject({
-      code: 'access_denied',
+      code: 'accessDenied',
       status: response.status,
     })
     return
   }
 
   if (response.ok && response.headers.get('content-type')?.startsWith('application/pdf')) {
-    expect(await extraction.catch((error: unknown) => error)).toMatchObject({ code: 'invalid_document' })
+    expect(await extraction.catch((error: unknown) => error)).toMatchObject({ code: 'invalidDocument' })
     return
   }
 

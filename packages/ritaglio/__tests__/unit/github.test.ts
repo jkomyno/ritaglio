@@ -53,11 +53,9 @@ test.each([undefined, {}, { GH_TOKEN: 'fixture-only' }])(
       topics: ['example'],
       stars: 8,
       description: 'An example.',
-      readme: {
-        path: 'docs/Read Me.md',
-        sourceUrl: blob + '/docs/Read%20Me.md',
-        images: ['https://raw.githubusercontent.com/example/project/' + commit + '/figures/test.png'],
-      },
+      citationUrl: blob + '/docs/Read%20Me.md',
+      readme: { path: 'docs/Read Me.md', sourceUrl: blob + '/docs/Read%20Me.md' },
+      images: ['https://raw.githubusercontent.com/example/project/' + commit + '/figures/test.png'],
     })
     expect(result.links).toEqual([
       blob + '/src/interface.h#L3',
@@ -65,7 +63,7 @@ test.each([undefined, {}, { GH_TOKEN: 'fixture-only' }])(
       'https://example.org/',
     ])
     expect(result.markdown).toContain('[Header](<' + blob + '/src/interface.h#L3>)')
-    expect(result.markdown).toContain('![figure](<' + result.readme?.images[0] + '>)')
+    expect(result.markdown).toContain('![figure](<' + result.images[0] + '>)')
     expect(result.markdown).toContain('```\n[literal](local.md)\n```')
   },
 )
@@ -91,7 +89,7 @@ test('keeps a supplied token on the API origin when a repository moves', async (
     },
   })
 
-  expect(await result.catch((error: unknown) => error)).toMatchObject({ code: 'upstream_failure' })
+  expect(await result.catch((error: unknown) => error)).toMatchObject({ code: 'upstreamFailure' })
   expect(urls).toEqual([api, 'https://api.github.com/repositories/42'])
 })
 
@@ -115,15 +113,15 @@ test.each([
   'https://user@github.com/a/b',
   repo + '/issues/1',
 ])('rejects unsupported URL %s', async (url) => {
-  expect(await extractGitHub(url).catch((error: unknown) => error)).toMatchObject({ code: 'invalid_url' })
+  expect(await extractGitHub(url).catch((error: unknown) => error)).toMatchObject({ code: 'invalidUrl' })
 })
 
 test.each([
   [404, {}, 'unavailable'],
-  [401, {}, 'access_denied'],
-  [403, { 'x-ratelimit-remaining': '0' }, 'rate_limited'],
-  [429, {}, 'rate_limited'],
-  [500, {}, 'upstream_failure'],
+  [401, {}, 'accessDenied'],
+  [403, { 'x-ratelimit-remaining': '0' }, 'rateLimited'],
+  [429, {}, 'rateLimited'],
+  [500, {}, 'upstreamFailure'],
 ] as const)('classifies HTTP %i', async (status, headers, code) => {
   const result = await extractGitHub(repo, { fetch: async () => new Response(null, { status, headers }) }).catch(
     (error: unknown) => error,

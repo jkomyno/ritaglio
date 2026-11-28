@@ -2,7 +2,7 @@ import { DomUtils } from 'htmlparser2'
 import { webUrl } from '../internal/url'
 import { parseJson } from '../internal/json'
 import { asRecord } from '../internal/record'
-import type { Element } from './document'
+import type { Element } from '../internal/html-markdown/dom'
 
 export interface ArticleMetadata {
   authors: string[]

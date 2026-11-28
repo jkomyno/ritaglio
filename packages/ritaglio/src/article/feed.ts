@@ -1,7 +1,8 @@
 import { webUrl } from '../internal/url'
 import { DomUtils, ElementType, parseDocument } from 'htmlparser2'
-import { type Element } from './document'
-import { renderContent, type ArticleContent } from './markdown'
+import { renderContent, type HtmlMarkdown } from '../internal/html-markdown/render'
+
+import type { Element } from '../internal/html-markdown/dom'
 
 function xmlBase(node: Element, documentUrl: string, fallback = documentUrl): string {
   const bases: string[] = []
@@ -24,7 +25,7 @@ export function readEntry(
   feedUrl: string,
   urls: string[],
   title: string,
-): (ArticleContent & { title: string }) | undefined {
+): (HtmlMarkdown & { title: string }) | undefined {
   const doc = parseDocument(xml, { xmlMode: true })
   const entries = DomUtils.findAll((n) => n.name === 'entry' || n.name === 'item', doc.children)
   const identities = new Set(urls.map((u) => u.split('#')[0]))

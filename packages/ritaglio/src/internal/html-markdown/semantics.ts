@@ -1,5 +1,5 @@
 import { DomUtils, ElementType } from 'htmlparser2'
-import { omit, type Child, type Element } from './document'
+import { omit, type Child, type Element } from './dom'
 
 interface ArticleSemantics {
   panels: Map<Element, string>

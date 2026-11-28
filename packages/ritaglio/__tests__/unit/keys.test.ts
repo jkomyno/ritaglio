@@ -32,7 +32,7 @@ test('reads snake_case Hub fields but keeps dtype labels and the author document
     },
   })
 
-  if (result.kind !== 'model') {
+  if (result.repoType !== 'model') {
     throw new Error('Expected a model')
   }
 
@@ -70,7 +70,7 @@ test('keeps dataset split names that look like snake_case keys', async () => {
     },
   })
 
-  if (result.kind !== 'dataset') {
+  if (result.repoType !== 'dataset') {
     throw new Error('Expected a dataset')
   }
 
@@ -92,5 +92,5 @@ test('a __proto__ key in provider JSON cannot supply inherited fields', async ()
         : new Response(null, { status: 404 }),
   })
 
-  expect(await result.catch((error: unknown) => error)).toMatchObject({ code: 'invalid_document' })
+  expect(await result.catch((error: unknown) => error)).toMatchObject({ code: 'invalidDocument' })
 })

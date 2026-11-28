@@ -1,22 +1,12 @@
 import type { ExtractionErrorCode, RitaglioError, RitaglioErrorOptions } from '../errors'
+import type { CommonOptions, Fetch } from './options'
 
-export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
-
-/** Transport options every `extract*` function accepts. */
-export interface TransportOptions {
-  readonly fetch?: Fetch | undefined
-  readonly signal?: AbortSignal | undefined
-  readonly timeoutMs?: number | undefined
-}
+type TransportOptions = Pick<CommonOptions, 'fetch' | 'signal' | 'timeoutMs'>
 
 /** The provider an extraction reads from: a name for error messages and the error class its failures use. */
 export interface Source {
   readonly name: string
-  readonly error: new (
-    code: ExtractionErrorCode,
-    message: string,
-    options?: RitaglioErrorOptions,
-  ) => RitaglioError<string>
+  readonly error: new (code: ExtractionErrorCode, message: string, options?: RitaglioErrorOptions) => RitaglioError
 }
 
 export interface ReadRequest {
@@ -29,12 +19,18 @@ export interface ReadRequest {
   /** Extra request headers, such as authorization. */
   readonly headers?: Readonly<Record<string, string>>
   /**
-   * `same-origin`, the default, follows up to three redirects within the requested origin and resends the headers.
-   * `follow` lets `fetch` follow redirects to any origin; use it only for requests without credentials.
+   * How to decode the body. `utf-8`, the default, suits JSON. `html` and `xml` honor a byte order mark, the
+   * `Content-Type` charset, and then the document's own `<meta charset>` or XML encoding declaration.
    */
-  readonly redirects?: 'same-origin' | 'follow'
+  readonly charset?: 'utf-8' | 'html' | 'xml'
+  /**
+   * Both values follow up to five redirects in Ritaglio's own loop, so the injected fetch sees every hop.
+   * `sameOrigin`, the default, stays within the requested origin and resends the headers. `anyOrigin` also follows
+   * redirects to other origins; use it only for requests without credentials.
+   */
+  readonly redirects?: 'sameOrigin' | 'anyOrigin'
   /** Maps an unsuccessful response to a source-specific error before the shared status rules apply. */
-  readonly reject?: (response: Response) => RitaglioError<string> | undefined
+  readonly reject?: (response: Response) => RitaglioError | undefined
 }
 
 export interface ReadDocument {
@@ -54,28 +50,43 @@ export interface Session {
 export const DEFAULT_TIMEOUT_MS = 20_000
 export const USER_AGENT = 'ritaglio (+https://github.com/jkomyno/ritaglio)'
 
-const MAX_REDIRECTS = 3
+/** The largest delay timers accept. */
+const MAX_TIMEOUT_MS = 2_147_483_647
+const MAX_REDIRECTS = 5
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+/** Bytes a document may use to declare its encoding, as in the HTML encoding sniffing algorithm. */
+const PRESCAN_BYTES = 1024
+
+/** The clock every retry hint is measured against. */
+export function now(): number {
+  return Date.now()
+}
 
 /**
  * Runs one extraction under a deadline and translates every failure into the source's error class.
  *
- * A caller's abort rethrows the caller's reason. The deadline becomes `timeout`, malformed JSON `invalid_document`, and
- * any other failure that is not already the source's error `upstream_failure`. A signal that is already aborted
- * prevents every request.
+ * An invalid `timeoutMs` throws `invalidOptions` before any request. A caller's abort rethrows the caller's
+ * reason. The deadline becomes `timeout`, malformed JSON `invalidDocument`, and any other failure that is not already
+ * the source's error `upstreamFailure`. A signal that is already aborted prevents every request. When the extraction
+ * settles, every request it still has open is aborted.
  */
 export async function runExtraction<T>(
   source: Source,
   options: TransportOptions,
   run: (session: Session) => Promise<T>,
 ): Promise<T> {
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const deadline = AbortSignal.timeout(timeoutMs)
-  const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
-  const transport: Transport = { source, fetcher: options.fetch ?? fetch, signal }
+  const timeoutMs = deadline(source, options.timeoutMs)
 
   options.signal?.throwIfAborted()
 
+  const controller = new AbortController()
+  const timer = timeoutMs === Infinity ? undefined : AbortSignal.timeout(timeoutMs)
+  const signal = AbortSignal.any([
+    controller.signal,
+    ...(timer ? [timer] : []),
+    ...(options.signal ? [options.signal] : []),
+  ])
+  const transport: Transport = { source, fetcher: options.fetch ?? fetch, signal }
   const session: Session = {
     signal,
     read: async (url, request) => accept(await open(url, request, transport), request, source),
@@ -92,13 +103,13 @@ export async function runExtraction<T>(
   }
 
   try {
-    return await run(session)
+    return await untilAborted(run(session), signal)
   } catch (error) {
     if (options.signal?.aborted) {
       throw options.signal.reason
     }
 
-    if (deadline.aborted) {
+    if (timer?.aborted) {
       throw new source.error('timeout', source.name + ' exceeded the ' + timeoutMs + ' ms deadline.', { cause: error })
     }
 
@@ -107,12 +118,52 @@ export async function runExtraction<T>(
     }
 
     if (error instanceof SyntaxError) {
-      throw new source.error('invalid_document', source.name + ' returned malformed JSON.', { cause: error })
+      throw new source.error('invalidDocument', source.name + ' returned malformed JSON.', { cause: error })
     }
 
-    throw new source.error('upstream_failure', 'Could not retrieve the document from ' + source.name + '.', {
+    throw new source.error('upstreamFailure', 'Could not retrieve the document from ' + source.name + '.', {
       cause: error,
     })
+  } finally {
+    // Cancels sibling reads still in flight, and any fetch that ignored the signal.
+    controller.abort()
+  }
+}
+
+function deadline(source: Source, timeoutMs: unknown): number {
+  if (timeoutMs === undefined) {
+    return DEFAULT_TIMEOUT_MS
+  }
+
+  if (timeoutMs === Infinity) {
+    return Infinity
+  }
+
+  if (typeof timeoutMs !== 'number' || !(timeoutMs > 0) || timeoutMs > MAX_TIMEOUT_MS) {
+    throw new source.error(
+      'invalidOptions',
+      'Expected timeoutMs to be Infinity or a number of milliseconds above 0 and at most ' + MAX_TIMEOUT_MS + '.',
+    )
+  }
+
+  return timeoutMs
+}
+
+/** Settles with `work`, or rejects with the signal's reason as soon as it aborts, even if `work` never settles. */
+async function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let onAbort: (() => void) | undefined
+
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+
+  try {
+    return await Promise.race([work, aborted])
+  } finally {
+    if (onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
   }
 }
 
@@ -131,26 +182,26 @@ async function open(url: string, request: ReadRequest, transport: Transport): Pr
   const init: RequestInit = {
     headers: { 'User-Agent': USER_AGENT, ...request.headers, Accept: request.accept },
     credentials: 'omit',
+    redirect: 'manual',
     signal: transport.signal,
   }
-
-  if (request.redirects === 'follow') {
-    const response = await transport.fetcher(url, { ...init, redirect: 'follow' })
-
-    return { response, location: response.url || url }
-  }
-
   const { origin } = new URL(url)
+  const anyOrigin = request.redirects === 'anyOrigin'
 
   let target = new URL(url)
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    if (target.origin !== origin || target.username || target.password) {
+    if (
+      (!anyOrigin && target.origin !== origin) ||
+      !/^https?:$/.test(target.protocol) ||
+      target.username ||
+      target.password
+    ) {
       break
     }
 
     // eslint-disable-next-line no-await-in-loop -- Validate each destination before resending the headers.
-    const response = await transport.fetcher(target.href, { ...init, redirect: 'manual' })
+    const response = await transport.fetcher(target.href, init)
 
     if (!REDIRECT_STATUSES.has(response.status)) {
       return { response, location: target.href }
@@ -168,7 +219,7 @@ async function open(url: string, request: ReadRequest, transport: Transport): Pr
     target = new URL(next, target)
   }
 
-  throw new transport.source.error('upstream_failure', transport.source.name + ' returned an unexpected redirect.')
+  throw new transport.source.error('upstreamFailure', transport.source.name + ' returned an unexpected redirect.')
 }
 
 async function accept(opened: Opened, request: ReadRequest, source: Source): Promise<ReadDocument> {
@@ -181,15 +232,20 @@ async function accept(opened: Opened, request: ReadRequest, source: Source): Pro
   }
 
   if (!response.body) {
-    throw new source.error('invalid_document', source.name + ' returned an empty response.', {
+    throw new source.error('invalidDocument', source.name + ' returned an empty response.', {
       status: response.status,
     })
   }
 
-  return { text: await readBounded(response.body, request.maxBytes, source), url: opened.location }
+  const contentType = response.headers.get('content-type')
+  const text = await readBounded(response.body, request.maxBytes, source, (head) =>
+    decoderFor(request.charset ?? 'utf-8', contentType, head),
+  )
+
+  return { text, url: opened.location }
 }
 
-function rejection(response: Response, request: ReadRequest, source: Source): RitaglioError<string> | undefined {
+function rejection(response: Response, request: ReadRequest, source: Source): RitaglioError | undefined {
   const { status } = response
   const options = { status }
 
@@ -198,7 +254,7 @@ function rejection(response: Response, request: ReadRequest, source: Source): Ri
 
     if (type && request.contentTypes && !request.contentTypes.includes(type)) {
       return new source.error(
-        'invalid_document',
+        'invalidDocument',
         source.name + ' returned ' + type + ' instead of ' + request.contentTypes.join(' or ') + '.',
         options,
       )
@@ -222,23 +278,54 @@ function rejection(response: Response, request: ReadRequest, source: Source): Ri
   }
 
   if (status === 401 || status === 403) {
-    return new source.error('access_denied', source.name + ' denied access (HTTP ' + status + ').', options)
+    return new source.error('accessDenied', source.name + ' denied access (HTTP ' + status + ').', options)
   }
 
   if (status === 429) {
-    return new source.error('rate_limited', source.name + ' rate limited the request.', options)
+    return new source.error('rateLimited', source.name + ' rate limited the request.', {
+      status,
+      retryAfterMs: retryAfterMs(response.headers),
+    })
   }
 
-  return new source.error('upstream_failure', source.name + ' returned HTTP ' + status + '.', options)
+  return new source.error('upstreamFailure', source.name + ' returned HTTP ' + status + '.', options)
+}
+
+/**
+ * Milliseconds until the provider accepts another request: `Retry-After` in seconds or as an HTTP date, else GitHub's
+ * `x-ratelimit-reset` when `x-ratelimit-remaining` is 0. A time in the past gives 0.
+ */
+export function retryAfterMs(headers: Headers): number | undefined {
+  const retryAfter = headers.get('retry-after')?.trim()
+
+  if (retryAfter) {
+    if (/^\d+$/.test(retryAfter)) {
+      return Number(retryAfter) * 1000
+    }
+
+    const date = Date.parse(retryAfter)
+
+    if (Number.isFinite(date)) {
+      return Math.max(0, date - now())
+    }
+  }
+
+  const reset = headers.get('x-ratelimit-reset')?.trim()
+
+  if (headers.get('x-ratelimit-remaining') === '0' && reset && /^\d+$/.test(reset)) {
+    return Math.max(0, Number(reset) * 1000 - now())
+  }
+
+  return undefined
 }
 
 function isMissing(status: number): boolean {
   return status === 404 || status === 410
 }
 
-function tooLarge(source: Source, maxBytes: number, status?: number): RitaglioError<string> {
+function tooLarge(source: Source, maxBytes: number, status?: number): RitaglioError {
   return new source.error(
-    'response_too_large',
+    'responseTooLarge',
     source.name + ' returned a document larger than ' + maxBytes + ' bytes.',
     { status },
   )
@@ -248,12 +335,67 @@ async function discard(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => undefined)
 }
 
-async function readBounded(body: ReadableStream<Uint8Array>, limit: number, source: Source): Promise<string> {
+const BOMS: [number[], string][] = [
+  [[0xef, 0xbb, 0xbf], 'utf-8'],
+  [[0xfe, 0xff], 'utf-16be'],
+  [[0xff, 0xfe], 'utf-16le'],
+]
+const HTML_CHARSET = /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]+)/i
+const XML_ENCODING = /^\s*<\?xml[^>]*\sencoding\s*=\s*["']([\w.:-]+)["']/
+
+/** Picks the decoder for a body from its first bytes, as section 5.5 of the API design describes. */
+function decoderFor(charset: 'utf-8' | 'html' | 'xml', contentType: string | null, head: Uint8Array): TextDecoder {
+  if (charset === 'utf-8') {
+    return new TextDecoder()
+  }
+
+  const bom = BOMS.find(([bytes]) => bytes.every((byte, index) => head[index] === byte))
+
+  if (bom) {
+    return decoder(bom[1])
+  }
+
+  const declared = /;\s*charset\s*=\s*["']?([^"';\s]+)/i.exec(contentType ?? '')?.[1]
+
+  if (declared) {
+    return decoder(declared)
+  }
+
+  const prefix = new TextDecoder('latin1').decode(head.subarray(0, PRESCAN_BYTES))
+  const sniffed = (charset === 'html' ? HTML_CHARSET : XML_ENCODING).exec(prefix)?.[1]
+
+  // A declaration readable as ASCII cannot be UTF-16, so HTML treats it as UTF-8.
+  return decoder(sniffed && !/^utf-?16/i.test(sniffed) ? sniffed : 'utf-8')
+}
+
+function decoder(label: string): TextDecoder {
+  try {
+    return new TextDecoder(label)
+  } catch {
+    return new TextDecoder()
+  }
+}
+
+async function readBounded(
+  body: ReadableStream<Uint8Array>,
+  limit: number,
+  source: Source,
+  choose: (head: Uint8Array) => TextDecoder,
+): Promise<string> {
   const reader = body.getReader()
-  const decoder = new TextDecoder()
   const parts: string[] = []
+  const pending: Uint8Array[] = []
 
   let size = 0
+  let textDecoder: TextDecoder | undefined
+
+  const flush = () => {
+    const head = concat(pending, size)
+
+    textDecoder = choose(head)
+    pending.length = 0
+    return textDecoder.decode(head, { stream: true })
+  }
 
   try {
     while (true) {
@@ -272,12 +414,41 @@ async function readBounded(body: ReadableStream<Uint8Array>, limit: number, sour
         throw tooLarge(source, limit)
       }
 
-      parts.push(decoder.decode(chunk.value, { stream: true }))
+      if (textDecoder) {
+        parts.push(textDecoder.decode(chunk.value, { stream: true }))
+      } else {
+        pending.push(chunk.value)
+
+        if (size >= PRESCAN_BYTES) {
+          parts.push(flush())
+        }
+      }
     }
   } finally {
     reader.releaseLock()
   }
 
-  parts.push(decoder.decode())
+  if (!textDecoder) {
+    parts.push(flush())
+  }
+
+  parts.push(textDecoder ? textDecoder.decode() : '')
   return parts.join('')
+}
+
+function concat(chunks: Uint8Array[], size: number): Uint8Array {
+  if (chunks.length === 1 && chunks[0]) {
+    return chunks[0]
+  }
+
+  const bytes = new Uint8Array(size)
+
+  let offset = 0
+
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+
+  return bytes
 }
