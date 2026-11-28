@@ -1,3 +1,4 @@
+import { escapeMarkdown, formatDestination, longestBacktickRun, wrapInlineCode } from '../internal/markdown'
 import { partitionSpannedText } from './spans'
 import type { XContentBlock, XContentDocument, XContentMedia, XInlineSpan } from './types'
 
@@ -235,34 +236,9 @@ function closeWrapper(wrapper: string): string {
   return `](${formatDestination(wrapper.slice('link:'.length))})`
 }
 
-function formatDestination(value: string): string {
-  return `<${value.replaceAll('\\', '%5C').replaceAll('>', '%3E')}>`
-}
-
-function wrapInlineCode(value: string): string {
-  const fence = '`'.repeat(Math.max(1, longestBacktickRun(value) + 1))
-  const padding = value.startsWith('`') || value.endsWith('`') ? ' ' : ''
-
-  return `${fence}${padding}${value}${padding}${fence}`
-}
-
-function longestBacktickRun(value: string): number {
-  let longest = 0
-
-  for (const match of value.matchAll(/`+/g)) {
-    longest = Math.max(longest, match[0].length)
-  }
-
-  return longest
-}
-
 function formatByline(name: string, handle: string): string {
   const safeName = escapeMarkdown(name)
   const safeHandle = escapeMarkdown(handle)
 
   return safeName ? `By ${safeName} (@${safeHandle})` : `By @${safeHandle}`
-}
-
-function escapeMarkdown(value: string): string {
-  return value.replace(/([\\`*_[\]<>])/g, '\\$1')
 }

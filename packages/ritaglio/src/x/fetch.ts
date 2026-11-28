@@ -1,3 +1,4 @@
+import { readBoundedText } from '../internal/text'
 import { XToMarkdownError } from './types'
 
 const DEFAULT_TIMEOUT_MS = 5_000
@@ -67,9 +68,17 @@ export async function fetchFxEmbedJson(
       throw new XToMarkdownError('upstream_unavailable', 'FxEmbed returned an oversized response.')
     }
 
-    const bytes = await readBoundedBody(response, maxBytes)
+    if (!response.body) {
+      throw new XToMarkdownError('upstream_unavailable', 'FxEmbed returned an empty response.')
+    }
 
-    return JSON.parse(new TextDecoder().decode(bytes))
+    const json = await readBoundedText(
+      response.body,
+      maxBytes,
+      () => new XToMarkdownError('upstream_unavailable', 'FxEmbed returned an oversized response.'),
+    )
+
+    return JSON.parse(json)
   } catch (error) {
     if (error instanceof XToMarkdownError) {
       throw error
@@ -92,45 +101,4 @@ export async function fetchFxEmbedJson(
     clearTimeout(timeout)
     parentSignal.removeEventListener('abort', abortFromParent)
   }
-}
-
-async function readBoundedBody(response: Response, maxBytes: number): Promise<Uint8Array> {
-  if (!response.body) {
-    throw new XToMarkdownError('upstream_unavailable', 'FxEmbed returned an empty response.')
-  }
-
-  const reader = response.body.getReader()
-  const chunks: Uint8Array[] = []
-
-  let total = 0
-
-  while (true) {
-    // eslint-disable-next-line no-await-in-loop -- A stream reader consumes chunks in order.
-    const { done, value } = await reader.read()
-
-    if (done) {
-      break
-    }
-
-    total += value.byteLength
-
-    if (total > maxBytes) {
-      // eslint-disable-next-line no-await-in-loop -- Cancel the reader before reporting overflow.
-      await reader.cancel()
-      throw new XToMarkdownError('upstream_unavailable', 'FxEmbed returned an oversized response.')
-    }
-
-    chunks.push(value)
-  }
-
-  const bytes = new Uint8Array(total)
-
-  let offset = 0
-
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-
-  return bytes
 }

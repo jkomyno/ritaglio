@@ -1,5 +1,9 @@
 # Ritaglio
 
+Extract public X content and arXiv papers as Markdown through separate ESM imports.
+
+## X posts, articles, and threads
+
 Extract a public X post, article, or same-author thread as Markdown. Images link directly to the image file. Videos include a direct video link and a poster when one is available. Article illustrations stay alongside their paragraphs, and quoted posts retain attribution and media.
 
 ```ts
@@ -14,6 +18,29 @@ Pass the root post's URL to retrieve a thread. Ritaglio follows parent links thr
 
 `thread` is `'returned'` when the provider supplied a thread list, or `'unavailable'` when only the focal post could be established. FxEmbed can return a partial list. Use `{ mode: 'post' }` to fetch only the linked post and receive `'not_requested'`. The library also accepts an `AbortSignal`, a request timeout in milliseconds (`timeoutMs`, default 5000), and an injectable `fetch`. Failures throw `XToMarkdownError` with a machine-readable `code`. [Provider behavior and reproducible query](docs/x-provider.md)
 
+## arXiv papers
+
+```ts
+import { extractArxiv } from 'ritaglio/arxiv'
+
+const paper = await extractArxiv('https://arxiv.org/abs/2506.11992')
+console.log(paper.title, paper.authors, paper.version)
+
+if (paper.format === 'html') {
+  console.log(paper.markdown)
+  const equation = paper.formulas.find((formula) => formula.display)
+  console.log(equation?.tex, equation?.sourceUrl)
+} else {
+  console.log(paper.abstract, paper.pdfUrl)
+}
+```
+
+Abstract, HTML, and PDF URLs resolve to the same paper. An explicit version stays pinned. An unversioned URL resolves to the version advertised by arXiv. Each result includes a versioned abstract URL and PDF URL, title, authors, and abstract.
+
+When arXiv offers HTML, the adapter uses `htmlparser2` to extract the article. Markdown keeps inline and display equations with the surrounding prose, resolves links and figure URLs, and omits site navigation. Each formula also has its original MathML, available TeX, and a source URL pointing to the equation or its containing section when arXiv supplies an ID. The `links` array contains the article’s unique hyperlink destinations.
+
+When arXiv offers only PDF, or its advertised HTML returns 404 or 410, `format` is `'abstract'`. The adapter returns abstract Markdown and a `pdfUrl` for a backend PDF processor. Requests only retrieve HTML. Network failures, rate limits, and malformed paper pages throw `ArxivError` with a `code`. Options include `fetch`, `signal`, and a total `timeoutMs` (default 20000).
+
 ## Run locally
 
 ```sh
@@ -23,4 +50,4 @@ mise exec -- pnpm build
 mise exec -- pnpm --filter ritaglio exec node --input-type=module -e "import { extractX } from 'ritaglio/x'; console.log((await extractX('https://x.com/composio/status/2125633766869913685')).markdown)"
 ```
 
-Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven public examples. Live requests use FxEmbed and require no X credentials. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.
+Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples and three arXiv papers. Live requests use FxEmbed and arXiv. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.

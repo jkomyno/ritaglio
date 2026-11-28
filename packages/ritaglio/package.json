@@ -2,7 +2,7 @@
   "name": "ritaglio",
   "version": "0.1.0",
   "type": "module",
-  "description": "Extract public X posts, articles and threads as Markdown.",
+  "description": "Extract X posts, articles, threads, and arXiv papers as Markdown.",
   "license": "MIT",
   "author": {
     "name": "Alberto Schiabel",
@@ -30,6 +30,13 @@
         "types": "./build/x.d.mts",
         "default": "./build/x.mjs"
       }
+    },
+    "./arxiv": {
+      "import": {
+        "@ritaglio/source": "./src/arxiv/index.ts",
+        "types": "./build/arxiv.d.mts",
+        "default": "./build/arxiv.mjs"
+      }
     }
   },
   "scripts": {
@@ -41,5 +48,8 @@
   },
   "devDependencies": {
     "md4x": "0.0.30"
+  },
+  "dependencies": {
+    "htmlparser2": "^12.0.0"
   }
 }
