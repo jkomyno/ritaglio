@@ -1,19 +1,15 @@
-import type { OutExtensionContext, UserConfig } from 'tsdown'
+import type { UserConfig } from 'tsdown'
 
 /**
  * Shared tsdown configuration for all publishable packages.
  * Package-specific options can be overridden by extending this config.
  */
 export const baseConfig = {
-  entry: ['src/index.ts'],
+  entry: { x: 'src/x/index.ts' },
   outDir: 'build',
 
-  outExtensions: (ctx: OutExtensionContext) => ({
-    js: ctx.format === 'es' ? '.mjs' : '.js',
-    dts: ctx.format === 'es' ? '.d.mts' : '.d.ts',
-  }),
-
-  format: ['esm', 'cjs'],
+  outExtensions: () => ({ js: '.mjs', dts: '.d.mts' }),
+  format: ['esm'],
   dts: true,
   clean: true,
   sourcemap: true,
@@ -26,10 +22,10 @@ export const baseConfig = {
 
   // Built-in validation tools
   attw: {
-    entrypoints: ['.'],
+    entrypoints: ['./x'],
     enabled: true,
     level: 'error',
-    profile: 'node16',
+    profile: 'esm-only',
   },
 
   publint: {

@@ -1,0 +1,42 @@
+{
+  "name": "ritaglio",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Extract public X posts, articles and threads as Markdown.",
+  "license": "MIT",
+  "author": {
+    "name": "Alberto Schiabel",
+    "email": "alberto.schiabel@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jkomyno/ritaglio.git",
+    "directory": "packages/ritaglio"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "files": [
+    "build",
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    "./x": {
+      "import": {
+        "@ritaglio/source": "./src/x/index.ts",
+        "types": "./build/x.d.mts",
+        "default": "./build/x.mjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "build:watch": "tsdown --watch",
+    "clean": "rimraf build .turbo",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.json",
+    "check:exports": "attw --pack . --profile esm-only"
+  }
+}

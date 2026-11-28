@@ -1,12 +1,15 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest"],
+  "jsPlugins": [{ "name": "stylistic", "specifier": "@stylistic/eslint-plugin" }],
   "options": {
     "typeAware": true,
     "maxWarnings": 0,
     "reportUnusedDisableDirectives": "error",
   },
   "env": {
+    "bun": true,
+    "browser": true,
     "node": true,
   },
   "ignorePatterns": ["**/node_modules", "**/build", "**/dist", "**/.turbo", "public"],
@@ -16,6 +19,55 @@
     "perf": "error",
   },
   "rules": {
+    "stylistic/no-multiple-empty-lines": ["error", { "max": 1 }],
+    "stylistic/padding-line-between-statements": [
+      "error",
+      { "blankLine": "always", "prev": "import", "next": "*" },
+      { "blankLine": "any", "prev": "import", "next": "import" },
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": [
+          "if",
+          "for",
+          "while",
+          "do",
+          "switch",
+          "try",
+          "function",
+          {
+            "selector": ":matches(ExportNamedDeclaration, ExportDefaultDeclaration)[declaration.type='FunctionDeclaration']",
+          },
+        ],
+      },
+      {
+        "blankLine": "always",
+        "prev": [
+          "if",
+          "for",
+          "while",
+          "do",
+          "switch",
+          "try",
+          "function",
+          {
+            "selector": ":matches(ExportNamedDeclaration, ExportDefaultDeclaration)[declaration.type='FunctionDeclaration']",
+          },
+        ],
+        "next": "*",
+      },
+      {
+        "blankLine": "always",
+        "prev": { "selector": "BlockStatement > VariableDeclaration[kind='const']" },
+        "next": "*",
+      },
+      {
+        "blankLine": "never",
+        "prev": { "selector": "BlockStatement > VariableDeclaration[kind='const']" },
+        "next": "const",
+      },
+    ],
+    "curly": ["error", "all"],
     "constructor-super": "error",
     "for-direction": "error",
     "getter-return": "error",

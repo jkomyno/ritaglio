@@ -1,9 +1,9 @@
 {
   "private": true,
   "type": "module",
-  "name": "@jkomyno/pnpm-monorepo-template",
-  "description": "Pragmatic TypeScript monorepo template with pnpm, Turborepo, and Vitest",
-  "repository": "https://github.com/jkomyno/pnpm-monorepo-template.git",
+  "name": "ritaglio-workspace",
+  "description": "TypeScript libraries for extracting documents from public URLs.",
+  "repository": "https://github.com/jkomyno/ritaglio.git",
   "author": {
     "name": "Alberto Schiabel",
     "email": "alberto.schiabel@gmail.com"
@@ -20,14 +20,11 @@
     "lint:ci": "pnpm format:ci && oxlint .",
     "lint": "pnpm format && oxlint . --fix --fix-dangerously",
     "lint:fix": "pnpm lint",
-    "test": "pnpm -r --if-present test",
-    "test:unit": "pnpm -r --if-present test:unit",
-    "test:integration": "pnpm -r --if-present test:integration",
-    "bench": "turbo run bench",
-    "bench:watch": "turbo run bench:watch",
+    "test": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/unit",
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm install",
-    "release": "pnpm build && changeset publish"
+    "release": "pnpm build && changeset publish",
+    "test:live": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/live"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "catalog:",
@@ -44,8 +41,8 @@
     "tsdown": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",
-    "vite": "catalog:",
-    "vitest": "catalog:"
+    "@types/bun": "1.4.4",
+    "@stylistic/eslint-plugin": "6.0.1"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,cjs,mjs,cts,mts,json,jsonc,md,yml,yaml}": "oxfmt --check --no-error-on-unmatched-pattern",

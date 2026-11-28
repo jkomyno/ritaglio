@@ -8,6 +8,6 @@
     "moduleResolution": "Bundler",
 
     // Include Node.js and test-specific types.
-    "types": ["node", "vitest/globals"]
+    "types": ["node", "bun"]
   }
 }
