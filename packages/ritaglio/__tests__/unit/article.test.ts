@@ -150,11 +150,15 @@ test('keeps line-based code and adjacent paragraphs in an HTML fragment', async 
   const result = await extractArticle(url, {
     fetch: async () =>
       html(
-        '<p>Before.</p><pre><code><span class="line">  one</span><span class="line">two</span>\n<span class="line">three</span></code></pre><p>After.</p>',
+        '<p>Before.</p><pre><code><span class="line">  one</span><span class="line"></span><span class="line">two</span>\n<span class="line">three</span></code></pre><p>After.</p>',
       ),
   })
+  const terminated = await extractArticle(url, {
+    fetch: async () => html('<pre><div>one\n</div><div>two\n</div></pre>'),
+  })
 
-  expect(result.markdown).toBe('Before.\n\n```\n  one\ntwo\nthree\n```\n\nAfter.\n')
+  expect(terminated.markdown).toBe('```\none\ntwo\n```\n')
+  expect(result.markdown).toBe('Before.\n\n```\n  one\n\ntwo\nthree\n```\n\nAfter.\n')
 })
 
 test('omits responsive duplicate table rows and hidden groups before selecting the Markdown header', async () => {
@@ -213,4 +217,81 @@ test('reads the OpenKernel rules when the caller supplies rendered HTML', async 
   expect(doc.markdown).toContain('`lmsysorg/sglang:dev-muse-spark-open`')
   expect(doc.markdown).toContain('## Validation')
   expect(doc.links).toEqual(['https://openkernelchallenge.dev/terms.pdf'])
+})
+
+test('keeps labeled tab panels and collapsed FAQ answers with their controls in reading order', async () => {
+  const markup =
+    '<article><h1>Guide</h1><div role="tablist"><button role="tab" id="t">CLI</button></div>' +
+    '<div role="tabpanel" aria-labelledby="t" hidden>Run this command.<button>Copy</button></div>' +
+    '<h2><button aria-controls="answer" aria-expanded="false">Why?</button></h2>' +
+    '<div id="answer" role="region" hidden>For repeatability.</div>' +
+    '<div hidden><div role="tabpanel" aria-label="Archived">Stale answer.</div></div><h3><button>Settings</button></h3></article>'
+  const doc = await extractArticle(url, { fetch: async () => html(markup) })
+
+  expect(doc.markdown).toBe('# Guide\n\n**CLI**\n\nRun this command.\n\n## Why?\n\nFor repeatability.\n')
+})
+
+test('pairs repeated note references, indents the definition and retains unpaired and external links', async () => {
+  const markup =
+    '<article><p>One<a id="r1" role="doc-noteref" href="#fn-a">a</a> and two<a role="doc-noteref" href="#fn-a">a</a>.</p>' +
+    '<ol><li id="fn-a"><p>First paragraph.</p><p>See <a href="/paper">paper</a>.<a role="doc-backlink" href="#r1">Back</a></p></li></ol>' +
+    '<p><a role="doc-noteref" href="#missing">Unpaired</a></p></article>'
+  const doc = await extractArticle(url, { fetch: async () => html(markup) })
+
+  expect(doc.markdown).toBe(
+    'One[^1] and two[^1].\n\n[Unpaired](<' +
+      url +
+      '#missing>)\n\n[^1]: First paragraph.\n    \n    See [paper](<https://example.org/paper>).\n',
+  )
+  expect(doc.links).toEqual([url + '#missing', 'https://example.org/paper'])
+
+  const external = await extractArticle(url, {
+    feed: 'off',
+    fetch: async () => html(page(markup, '<base href="https://elsewhere.example/">')),
+  })
+
+  expect(external.markdown).toContain('[a](<https://elsewhere.example/#fn-a>)')
+  expect(external.markdown).not.toContain('[^1]')
+})
+
+test('preserves declared chart readings with units, precision and an original figure link', async () => {
+  const doc = await extractArticle(url, {
+    fetch: async () =>
+      html(
+        '<figure id="loss"><svg><title>Loss</title>' +
+          '<desc>Bits per byte</desc><g><title>Model A: 0.206 bpb</title></g><g><title>Model A: 0.206 bpb</title></g>' +
+          '<path d="M 123 456"/></svg><figcaption>Validation set</figcaption></figure>',
+      ),
+  })
+
+  expect(doc.markdown).toBe('[Loss](<' + url + '#loss>)\n\nBits per byte\n\n- Model A: 0.206 bpb\n\nValidation set\n')
+})
+
+test('selects the article entity for this page and resolves its author references', async () => {
+  const graph = [
+    { '@type': 'WebPage', url, author: 'Site staff' },
+    { '@type': 'Article', url: '/elsewhere', author: 'Related author' },
+    { '@type': 'Person', '@id': '#writer', name: 'A. Writer' },
+    {
+      '@type': 'Article',
+      mainEntityOfPage: { '@id': url },
+      author: [{ '@id': '#writer' }, 'B. Writer'],
+      datePublished: '2026-03',
+      dateModified: '2026-11',
+    },
+  ]
+  const markup = page(
+    '<article><h1>Story</h1><p>Body.</p></article>',
+    '<script type="application/ld+json">{</script><script type="application/ld+json">' +
+      JSON.stringify({ '@graph': graph }) +
+      '</script><meta name="description" content="Summary">',
+  ).replace('<html>', '<html lang="it">')
+  const doc = await extractArticle(url, { fetch: async () => html(markup), feed: 'off' })
+
+  expect(doc).toMatchObject({
+    authors: ['A. Writer', 'B. Writer'],
+    publishedAt: '2026-03',
+    language: 'it',
+    description: 'Summary',
+  })
 })

@@ -1,6 +1,7 @@
 import { DomUtils, ElementType } from 'htmlparser2'
 import { escapeMarkdown, formatDestination, longestBacktickRun, wrapInlineCode } from '../internal/markdown'
-import { omit, webUrl, type Child } from './document'
+import { articleSemantics } from './semantics'
+import { omit, webUrl, type Child, type Element } from './document'
 
 const tableRow = (cells: string[]) => '| ' + cells.join(' | ') + ' |'
 
@@ -73,7 +74,9 @@ function codeText(node: Child): string {
       child.type === ElementType.Tag && (child.name === 'div' || child.attribs.class?.split(/\s+/).includes('line'))
     const part = codeText(child)
 
-    if (line && previousLine && !parts.at(-1)?.endsWith('\n')) {
+    // Explicit highlighter lines own their contents. Plain div wrappers often
+    // include the separator as a trailing text node instead.
+    if (line && previousLine && (child.attribs.class?.split(/\s+/).includes('line') || !parts.at(-1)?.endsWith('\n'))) {
       parts.push('\n')
     }
 
@@ -93,6 +96,8 @@ export interface ArticleContent {
 export function renderContent(nodes: Child[], base: string, articleUrl: string, title: string): ArticleContent {
   const links = new Set<string>()
   const images = new Set<string>()
+  const semantics = articleSemantics(nodes, base.split('#')[0] === articleUrl.split('#')[0])
+  const usedNotes = new Map<Element, number>()
 
   let sectionUrl = articleUrl
 
@@ -101,12 +106,40 @@ export function renderContent(nodes: Child[], base: string, articleUrl: string, 
       return escapeMarkdown(node.data.replace(/\s+/gu, ' '))
     }
 
-    if (node.type !== ElementType.Tag || omit(node)) {
+    if (node.type !== ElementType.Tag) {
       return ''
     }
 
     const { name, attribs: a } = node
     const children = () => join(node.children.map(render))
+    const panel = semantics.panels.get(node)
+
+    if (panel !== undefined) {
+      return block((panel ? '**' + escapeMarkdown(panel) + '**\n\n' : '') + children().trim())
+    }
+
+    if (semantics.questions.has(node)) {
+      return children().trim() || escapeMarkdown(a['aria-label'] ?? '')
+    }
+
+    if (
+      omit(node) ||
+      a.role === 'tablist' ||
+      a.role === 'tab' ||
+      semantics.definitions.has(node) ||
+      semantics.backlinks.has(node)
+    ) {
+      return ''
+    }
+
+    const note = semantics.notes.get(node)
+
+    if (note) {
+      const number = usedNotes.get(note) ?? usedNotes.size + 1
+
+      usedNotes.set(note, number)
+      return '[^' + number + ']'
+    }
 
     if (name === 'pre') {
       const code = codeText(node).replace(/\r\n?/g, '\n')
@@ -157,14 +190,30 @@ export function renderContent(nodes: Child[], base: string, articleUrl: string, 
     if (name === 'svg') {
       const svgTitle = node.children.find((n) => n.type === ElementType.Tag && n.name === 'title')
       const label = a['aria-label'] || (svgTitle && DomUtils.textContent(svgTitle))
-      const href = a.id ? webUrl('#' + a.id, articleUrl) : sectionUrl
+      const figure = node.parent?.type === ElementType.Tag && node.parent.name === 'figure' ? node.parent : undefined
+      const id = a.id || figure?.attribs.id
+      const href = id ? webUrl('#' + id, articleUrl) : sectionUrl
 
       if (!label || !href) {
         return ''
       }
 
       links.add(href)
-      return '[' + escapeMarkdown(label) + '](' + formatDestination(href) + ')'
+      const reference = '[' + escapeMarkdown(label) + '](' + formatDestination(href) + ')'
+      const description = node.children.find((n) => n.type === ElementType.Tag && n.name === 'desc')
+      const data = DomUtils.findAll((n) => n.name === 'title' && n.parent !== node, node.children)
+      const values = new Set(data.map((n) => DomUtils.textContent(n).trim()).filter(Boolean))
+      const details = [...values].map((value) => '- ' + escapeMarkdown(value)).join('\n')
+
+      if (description || details) {
+        return block(
+          [reference, description && escapeMarkdown(DomUtils.textContent(description).trim()), details]
+            .filter(Boolean)
+            .join('\n\n'),
+        )
+      }
+
+      return reference
     }
 
     if (name === 'math' || a.class?.split(/\s+/).includes('katex')) {
@@ -184,7 +233,9 @@ export function renderContent(nodes: Child[], base: string, articleUrl: string, 
     }
 
     if (name === 'ul' || name === 'ol') {
-      const items = node.children.filter((n) => n.type === ElementType.Tag && n.name === 'li')
+      const items = node.children.filter(
+        (n) => n.type === ElementType.Tag && n.name === 'li' && !semantics.definitions.has(n),
+      )
 
       let index = Number.parseInt(a.start ?? '1', 10)
 
@@ -250,7 +301,9 @@ export function renderContent(nodes: Child[], base: string, articleUrl: string, 
         return ''
       }
 
-      return block('#'.repeat(Number(name[1])) + ' ' + children().trim())
+      const heading = children().trim()
+
+      return heading ? block('#'.repeat(Number(name[1])) + ' ' + heading) : ''
     }
 
     const inner = children()
@@ -296,5 +349,13 @@ export function renderContent(nodes: Child[], base: string, articleUrl: string, 
     return blockTags.has(name) ? block(inner) : inner
   }
 
-  return { markdown: join(nodes.map(render)).trim(), links: [...links], images: [...images] }
+  const blocks = [join(nodes.map(render)).trim()]
+
+  for (const [note, number] of usedNotes) {
+    const content = join(note.children.map(render)).trim()
+
+    blocks.push('[^' + number + ']: ' + content.replaceAll('\n', '\n    '))
+  }
+
+  return { markdown: blocks.filter(Boolean).join('\n\n'), links: [...links], images: [...images] }
 }

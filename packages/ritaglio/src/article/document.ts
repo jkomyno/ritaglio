@@ -1,5 +1,7 @@
 import { DomUtils, ElementType, parseDocument } from 'htmlparser2'
 
+import { articleMetadata, pageEntity, type ArticleMetadata } from './metadata'
+
 export type Element = NonNullable<ReturnType<typeof DomUtils.findOne>>
 export type Child = Element['children'][number]
 
@@ -68,7 +70,7 @@ function articleNodes(root: Element): Child[] {
     : [root]
 }
 
-export interface Page {
+export interface Page extends ArticleMetadata {
   nodes: Child[]
   title: string
   canonicalUrl: string
@@ -105,6 +107,11 @@ export function parsePage(html: string, url: string): Page {
 
     if (node.type !== ElementType.Tag || omit(node)) {
       return 0
+    }
+
+    // A highlighter's line wrappers cannot serve as the document body.
+    if (node.name === 'pre') {
+      return linked ? 0 : DomUtils.textContent(node).trim().length
     }
 
     const start = declaredBodies
@@ -176,9 +183,53 @@ export function parsePage(html: string, url: string): Page {
   )
     .replace(/\s+/g, ' ')
     .trim()
+  const entity = pageEntity(
+    DomUtils.findAll(
+      (n) => n.name === 'script' && n.attribs.type?.toLowerCase() === 'application/ld+json',
+      doc.children,
+    ),
+    title,
+    canonicalUrl,
+  )
+
+  let nodes = root ? articleNodes(root) : doc.children
+  let byline: string[] = []
+
+  // A book listing can surround its synopsis and author profiles with several
+  // responsive copies of its checkout. Keep the publisher's editorial sections.
+  if ([entity.entry?.['@type']].flat().includes('Book')) {
+    const sections = DomUtils.findAll(
+      (n) => n.attribs.class?.split(/\s+/).includes('product-page-section') ?? false,
+      nodes,
+    )
+    const details = DomUtils.findOne(
+      (n) => n.attribs.class?.split(/\s+/).includes('title-and-meta-cell') ?? false,
+      nodes,
+    )
+
+    if (sections.length && details) {
+      nodes = [details, ...sections]
+      DomUtils.removeSubsets(nodes)
+      const authors = DomUtils.findOne(
+        (n) => n.attribs.class?.split(/\s+/).includes('product-authors') ?? false,
+        details.children,
+      )
+
+      byline = (authors?.children ?? [])
+        .filter((n) => n.type === ElementType.Tag && n.name === 'a')
+        .map((n) => DomUtils.textContent(n).trim())
+        .filter(Boolean)
+    }
+  }
 
   return {
-    nodes: root ? articleNodes(root) : doc.children,
+    ...articleMetadata(
+      elements,
+      entity,
+      DomUtils.findOne((n) => n.name === 'html', doc.children)?.attribs.lang,
+      byline,
+    ),
+    nodes,
     title,
     base,
     canonicalUrl,

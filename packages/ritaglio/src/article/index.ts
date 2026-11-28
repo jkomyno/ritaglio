@@ -4,6 +4,8 @@ import { parsePage, webUrl } from './document'
 import { readEntry } from './feed'
 import { renderContent, type ArticleContent } from './markdown'
 
+import type { ArticleMetadata } from './metadata'
+
 export type ArticleErrorCode =
   | 'invalid_url'
   | 'unavailable'
@@ -30,7 +32,7 @@ export interface ExtractArticleOptions {
   feed?: 'auto' | 'prefer' | 'off'
 }
 
-export interface ArticleExtraction extends ArticleContent {
+export interface ArticleExtraction extends ArticleContent, ArticleMetadata {
   title: string
   canonicalUrl: string
   source: 'page' | 'feed'
@@ -132,7 +134,18 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
 
     const markdown = (title ? '# ' + escapeMarkdown(title) + '\n\n' : '') + content.markdown + '\n'
 
-    return { ...content, markdown, title, canonicalUrl, feedUrl, source }
+    return {
+      ...content,
+      markdown,
+      title,
+      canonicalUrl,
+      feedUrl,
+      source,
+      authors: page.authors,
+      publishedAt: page.publishedAt,
+      language: page.language,
+      description: page.description,
+    }
   } catch (error) {
     options.signal?.throwIfAborted()
 
