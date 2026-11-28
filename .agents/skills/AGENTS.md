@@ -14,4 +14,4 @@ This subtree contains repository-local skills that teach agents how to work in m
 
 ## Verification
 
-Validate every changed skill with the skill validator, then run `pnpm lint:ci` for repository formatting and Markdown checks.
+Validate every changed skill with the skill validator, then run `bun run lint:ci` for repository formatting and Markdown checks.

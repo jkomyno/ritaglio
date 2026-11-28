@@ -8,7 +8,7 @@ Ritaglio turns a public URL into clean Markdown and typed metadata. It reads web
 npm install ritaglio
 ```
 
-Ritaglio ships ESM only. Each source has its own import path, such as `ritaglio/article` or `ritaglio/x`, and the package has no root import.
+Ritaglio ships ESM only and runs on Node.js 24.11 or later and on Bun. Each source has its own import path, such as `ritaglio/article` or `ritaglio/x`, and the package has no root import.
 
 ## Quick start
 

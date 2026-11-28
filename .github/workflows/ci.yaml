@@ -43,20 +43,25 @@ jobs:
         uses: ./.github/actions/setup-mise
 
       - name: '🔎 Typecheck'
-        run: pnpm typecheck
-
-      - name: '🔍 Check exports'
-        run: pnpm check:exports
+        run: bun run typecheck
 
       - name: '🏗️ Build'
-        run: pnpm build
+        run: bun run build
+
+      - name: '🔍 Check exports'
+        run: bun run check:exports
 
       - name: '🚨 Lint code'
-        run: pnpm lint:ci
+        run: bun run lint:ci
 
-      - name: '🧳 Run tests'
-        run: pnpm test
+      - name: '🧳 Run tests (Bun)'
+        run: bun run test
+
+      - name: '🟢 Run the build on Node.js'
+        run: |
+          node --version
+          bun run test:node
 
       - name: '📦 pkg.pr.new (preview release)'
         if: github.event_name == 'pull_request'
-        run: pnpm exec pkg-pr-new publish './packages/*' --packageManager=pnpm
+        run: bun x pkg-pr-new publish './packages/*' --packageManager=bun

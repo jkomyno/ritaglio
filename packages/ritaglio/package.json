@@ -24,6 +24,9 @@
     "LICENSE",
     "README.md"
   ],
+  "engines": {
+    "node": ">=24.11.0"
+  },
   "exports": {
     "./errors": {
       "import": {
@@ -78,7 +81,7 @@
   "scripts": {
     "build": "tsdown",
     "build:watch": "tsdown --watch",
-    "clean": "rimraf build .turbo",
+    "clean": "rimraf build",
     "typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.json",
     "check:exports": "attw --pack . --profile esm-only"
   },

@@ -1,9 +1,8 @@
 min_version = "2026.1.0"
 
 [tools]
-bun = "1.4.4"
-"npm:pnpm" = "12.15.0"
-node = "26.12.1"
+bun = "1.4.5"
+node = "24.11.0"
 
 [settings]
 lockfile = true

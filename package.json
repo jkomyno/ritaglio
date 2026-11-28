@@ -9,26 +9,50 @@
     "email": "alberto.schiabel@gmail.com"
   },
   "license": "MIT",
+  "workspaces": {
+    "packages": [
+      "packages/*"
+    ],
+    "catalog": {
+      "@arethetypeswrong/cli": "^0.18.5",
+      "@changesets/cli": "^3.0.3",
+      "@types/bun": "1.4.5",
+      "@types/node": "24.11.2",
+      "lefthook": "^2.2.2",
+      "lint-staged": "^17.6.0",
+      "oxfmt": "0.74.0",
+      "oxlint": "1.89.0",
+      "oxlint-tsgolint": "7.0.2005",
+      "pkg-pr-new": "0.0.92",
+      "publint": "^0.3.25",
+      "rimraf": "^6.1.3",
+      "tsdown": "0.23.2",
+      "typescript": "^7.0.2"
+    }
+  },
   "scripts": {
-    "build": "turbo run build",
-    "build:watch": "turbo run build:watch",
-    "check:exports": "turbo run check:exports",
-    "typecheck": "turbo run typecheck",
-    "clean": "turbo run clean",
+    "build": "bun run --workspaces --if-present build",
+    "build:watch": "bun run --workspaces --if-present build:watch",
+    "check:exports": "bun run --workspaces --if-present check:exports",
+    "typecheck": "bun run --workspaces --if-present typecheck",
+    "clean": "bun run --workspaces --if-present clean",
     "format:ci": "oxfmt . --check",
     "format": "oxfmt .",
-    "lint:ci": "pnpm format:ci && oxlint .",
-    "lint": "pnpm format && oxlint . --fix",
-    "lint:fix": "pnpm lint",
+    "lint:ci": "bun run format:ci && oxlint .",
+    "lint": "bun run format && oxlint . --fix",
+    "lint:fix": "bun run lint",
     "test": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/unit",
+    "test:node": "node --test packages/ritaglio/__tests__/node/*.test.ts",
+    "test:live": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/live/examples.live.ts ./packages/ritaglio/__tests__/live/arxiv.live.ts ./packages/ritaglio/__tests__/live/github.live.ts ./packages/ritaglio/__tests__/live/huggingface.live.ts ./packages/ritaglio/__tests__/live/article.live.ts ./packages/ritaglio/__tests__/live/reddit.live.ts",
     "changeset": "changeset",
-    "version-packages": "changeset version && pnpm install",
-    "release": "pnpm build && changeset publish",
-    "test:live": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/live/examples.live.ts ./packages/ritaglio/__tests__/live/arxiv.live.ts ./packages/ritaglio/__tests__/live/github.live.ts ./packages/ritaglio/__tests__/live/huggingface.live.ts ./packages/ritaglio/__tests__/live/article.live.ts ./packages/ritaglio/__tests__/live/reddit.live.ts"
+    "version-packages": "changeset version && bun install",
+    "release": "bun run build && changeset publish"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "catalog:",
     "@changesets/cli": "catalog:",
+    "@stylistic/eslint-plugin": "6.0.1",
+    "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "lefthook": "catalog:",
     "lint-staged": "catalog:",
@@ -39,11 +63,19 @@
     "publint": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
-    "turbo": "catalog:",
-    "typescript": "catalog:",
-    "@types/bun": "1.4.4",
-    "@stylistic/eslint-plugin": "6.0.1"
+    "typescript": "catalog:"
   },
+  "overrides": {
+    "@isaacs/brace-expansion": "^5.0.1",
+    "defu": "^6.1.7",
+    "minimatch": "^10.2.6",
+    "picomatch": "^4.0.7",
+    "yaml": "^2.9.1"
+  },
+  "trustedDependencies": [
+    "esbuild",
+    "lefthook"
+  ],
   "lint-staged": {
     "*.{js,jsx,ts,tsx,cjs,mjs,cts,mts,json,jsonc,md,yml,yaml}": "oxfmt --check --no-error-on-unmatched-pattern",
     "*.{js,jsx,ts,tsx,cjs,mjs,cts,mts}": "oxlint --no-error-on-unmatched-pattern"
@@ -51,5 +83,9 @@
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },
-  "packageManager": "pnpm@12.15.0"
+  "engines": {
+    "bun": ">=1.4.5",
+    "node": ">=24.11.0"
+  },
+  "packageManager": "bun@1.4.5"
 }

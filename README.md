@@ -8,7 +8,7 @@ Ritaglio turns a public URL into clean Markdown and typed metadata. It reads web
 npm install ritaglio
 ```
 
-Ritaglio ships ESM only. Each source has its own import path, such as `ritaglio/article` or `ritaglio/x`, and the package has no root import.
+Ritaglio ships ESM only and runs on Node.js 24.11 or later and on Bun. Each source has its own import path, such as `ritaglio/article` or `ritaglio/x`, and the package has no root import.
 
 ## Quick start
 
@@ -363,19 +363,20 @@ try {
 
 ## Run locally
 
-Ritaglio pins its tools with mise and uses pnpm workspaces.
+Ritaglio pins its tools with mise: Bun 1.4.5 installs dependencies and runs the tests, and Node.js 24.11.0 runs the build.
 
 ```sh
 mise install
-mise exec -- pnpm install --frozen-lockfile
-mise exec -- pnpm build
-mise exec -- pnpm --filter ritaglio exec node --input-type=module -e "import { extractX } from 'ritaglio/x'; console.log((await extractX('https://x.com/composio/status/2125633766869913685')).markdown)"
+bun install --frozen-lockfile
+bun run build
+cd packages/ritaglio && node --input-type=module -e "import { extractX } from 'ritaglio/x'; console.log((await extractX('https://x.com/composio/status/2125633766869913685')).markdown)"
 ```
 
-- `pnpm test` runs the deterministic Bun tests.
-- `pnpm test:live` runs live checks: seven X examples, five arXiv papers, two GitHub repositories, five Hugging Face repositories, 25 web URLs, and three Reddit posts through Arctic Shift. When `REDDIT_ACCESS_TOKEN` is set, the same Reddit checks also run against the official API.
+- `bun run test` runs the deterministic Bun tests.
+- `bun run test:node` runs the build on Node.js after `bun run build`.
+- `bun run test:live` runs live checks: seven X examples, five arXiv papers, two GitHub repositories, five Hugging Face repositories, 25 web URLs, and three Reddit posts through Arctic Shift. When `REDDIT_ACCESS_TOKEN` is set, the same Reddit checks also run against the official API.
 
-Live checks fetch from FxEmbed, arXiv, GitHub, Hugging Face, Arctic Shift, and the article publishers.
+Live checks fetch from FxEmbed, arXiv, GitHub, Hugging Face, Arctic Shift, and the article publishers. [RELEASING.md](RELEASING.md) describes how a release reaches npm.
 
 ## License
 

@@ -1,5 +1,5 @@
 name: 'Setup (mise)'
-description: 'Setup Node.js and pnpm through mise'
+description: 'Setup Bun and Node.js through mise and install dependencies with Bun'
 
 runs:
   # Read about composite actions in:
@@ -13,40 +13,24 @@ runs:
       with:
         version: 2026.10.19
 
-    - name: '🔎 Verify package manager metadata'
+    - name: '🔎 Verify Bun metadata'
       shell: bash
       run: |
-        expected="pnpm@$(pnpm --version)"
-        actual="$(node --print "require('./package.json').packageManager")"
+        expected="bun@$(bun --version)"
+        actual="$(bun --print "JSON.parse(await Bun.file('package.json').text()).packageManager")"
         if [[ "$actual" != "$expected" ]]; then
           echo "package.json packageManager must be $expected, found $actual" >&2
           exit 1
         fi
 
-    - name: 🔺️ Cache (turbo)
+    - name: '📦 Cache (Bun)'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: .turbo
-        key: ${{ runner.os }}-turbo-${{ github.job }}-${{ github.ref_name }}-${{ github.sha }}
+        path: ~/.bun/install/cache
+        key: ${{ runner.os }}-bun-${{ hashFiles('.mise.toml', 'mise.lock', 'bun.lock') }}
         restore-keys: |
-          ${{ runner.os }}-turbo-${{ github.job }}-${{ github.ref_name }}-${{ github.sha }}
-          ${{ runner.os }}-turbo-${{ github.job }}-${{ github.ref_name }}
-          ${{ runner.os }}-turbo-${{ github.job }}
-          ${{ runner.os }}-turbo
+          ${{ runner.os }}-bun-
 
-    - name: '📦 Resolve pnpm store'
-      id: pnpm-store
+    - name: '📦️ Install dependencies'
       shell: bash
-      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-    - name: '📦 Cache (pnpm)'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ steps.pnpm-store.outputs.path }}
-        key: ${{ runner.os }}-pnpm-store-${{ hashFiles('.mise.toml', 'mise.lock', 'pnpm-lock.yaml') }}
-        restore-keys: |
-          ${{ runner.os }}-pnpm-store-
-
-    - name: '📦️ Install Dependencies'
-      shell: bash
-      run: pnpm install --frozen-lockfile
+      run: bun install --frozen-lockfile

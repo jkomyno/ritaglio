@@ -6,7 +6,7 @@ find the full documentation for it [in the changesets repository](https://github
 
 ## How to add a changeset
 
-1. Run `pnpm changeset` at the repo root.
+1. Run `bun run changeset` at the repo root.
 2. Select the packages you want to include.
 3. Choose the version type (patch, minor, major).
 4. Write a short summary (this goes in the changelog).
@@ -16,4 +16,4 @@ find the full documentation for it [in the changesets repository](https://github
 
 - Pushing to `main` with new changesets triggers the **Release** workflow.
 - It opens or updates a "Version Packages" PR with version bumps and changelog.
-- Merging that PR runs the release (build + publish to npm) using [npm trusted publishing (OIDC)](https://docs.npmjs.com/trusted-publishers)—no `NPM_TOKEN` needed. Configure the trusted publisher on npmjs.com per package (see the root README, "Publishing (OIDC)").
+- Merging that PR runs the release (build + publish to npm) using [npm trusted publishing (OIDC)](https://docs.npmjs.com/trusted-publishers)—no `NPM_TOKEN` needed. See [RELEASING.md](../RELEASING.md) for the one-time trusted-publisher bootstrap.

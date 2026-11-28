@@ -12,7 +12,7 @@
     "browser": true,
     "node": true,
   },
-  "ignorePatterns": ["**/node_modules", "**/build", "**/dist", "**/.turbo", "public"],
+  "ignorePatterns": ["**/node_modules", "**/build", "**/dist", "public"],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
