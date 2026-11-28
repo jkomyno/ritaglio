@@ -1,6 +1,6 @@
 import { EXTRACTION_ERROR_CODES, RitaglioError } from '../errors'
 
-/** Every code an `HuggingFaceError` can carry. This source adds none to the shared {@link EXTRACTION_ERROR_CODES}. */
+/** Every code a `HuggingFaceError` can carry. This source adds none to the shared {@link EXTRACTION_ERROR_CODES}. */
 export const HUGGINGFACE_ERROR_CODES: typeof EXTRACTION_ERROR_CODES = EXTRACTION_ERROR_CODES
 
 export type HuggingFaceErrorCode = (typeof HUGGINGFACE_ERROR_CODES)[number]

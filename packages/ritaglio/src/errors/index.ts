@@ -13,9 +13,10 @@ export type RitaglioModuleName =
  * Failure codes shared by every source. A source adds a code of its own only for a failure no other source can report.
  *
  * - `invalid_url`: the input is not a URL this source accepts. Thrown before any request.
- * - `unavailable`: the document does not exist, was removed, or is not public (HTTP 404 or 410).
+ * - `unavailable`: the document does not exist, was removed, or is not public (HTTP 404 or 410). X also reports HTTP 401
+ *   and 403 this way, because FxEmbed uses them for protected posts.
  * - `access_denied`: the provider refused the request (HTTP 401 or 403).
- * - `rate_limited`: the provider asked the caller to slow down (HTTP 429).
+ * - `rate_limited`: the provider asked the caller to slow down (HTTP 429, or a GitHub 403 with rate-limit headers).
  * - `timeout`: the extraction exceeded `timeoutMs`.
  * - `response_too_large`: a response exceeded the source's size limit.
  * - `invalid_document`: a successful response could not be read as the expected document.
