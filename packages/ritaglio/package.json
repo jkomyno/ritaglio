@@ -2,7 +2,7 @@
   "name": "ritaglio",
   "version": "0.1.0",
   "type": "module",
-  "description": "Extract X posts, articles, threads, and arXiv papers as Markdown.",
+  "description": "Extract X posts, arXiv papers, and public GitHub repositories as Markdown.",
   "license": "MIT",
   "author": {
     "name": "Alberto Schiabel",
@@ -36,6 +36,13 @@
         "@ritaglio/source": "./src/arxiv/index.ts",
         "types": "./build/arxiv.d.mts",
         "default": "./build/arxiv.mjs"
+      }
+    },
+    "./github": {
+      "import": {
+        "@ritaglio/source": "./src/github/index.ts",
+        "types": "./build/github.d.mts",
+        "default": "./build/github.mjs"
       }
     }
   },

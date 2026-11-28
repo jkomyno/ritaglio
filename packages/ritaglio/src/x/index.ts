@@ -1,6 +1,7 @@
 import { fetchFxEmbedJson, type FxEmbedFetch } from './fetch'
 import { serializeXContent } from './markdown'
-import { asRecord, normalizeStatus } from './normalize'
+import { asRecord } from '../internal/record'
+import { normalizeStatus } from './normalize'
 import { selfReplies } from './thread'
 import { parseXPostUrl } from './url'
 import { XToMarkdownError, type XContentDocument } from './types'

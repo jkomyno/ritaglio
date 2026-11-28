@@ -1,3 +1,4 @@
+import { asRecord } from '../internal/record'
 import {
   XToMarkdownError,
   type XContentAuthor,
@@ -658,14 +659,6 @@ function findAltText(...records: Record<string, unknown>[]): string | undefined 
         nonEmptyString(record.ext_alt_text) ?? nonEmptyString(record.altText) ?? nonEmptyString(record.alt_text),
     )
     .find(Boolean)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-export function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return isRecord(value) ? value : undefined
 }
 
 function arrayOfRecords(value: unknown): Record<string, unknown>[] {

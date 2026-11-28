@@ -1,4 +1,4 @@
-import { asRecord } from './normalize'
+import { asRecord } from '../internal/record'
 
 interface Reply {
   id: string

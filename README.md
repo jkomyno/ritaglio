@@ -1,6 +1,6 @@
 # Ritaglio
 
-Extract public X content and arXiv papers as Markdown through separate ESM imports.
+Extract public X posts, arXiv papers, and GitHub repository READMEs as Markdown through separate ESM imports.
 
 ## X posts, articles, and threads
 
@@ -43,6 +43,23 @@ Use a math-aware Markdown reader for the whole paper. For a single equation, pas
 
 When arXiv offers only PDF, or its advertised HTML returns 404 or 410, `format` is `'abstract'`. The adapter returns abstract Markdown and a `pdfUrl` for a backend PDF processor. Abstract-only Markdown keeps unrecognized TeX commands in code spans. Requests only retrieve HTML. Network failures, rate limits, and malformed paper pages throw `ArxivError` with a `code`. Options include `fetch`, `signal`, and a total `timeoutMs` (default 20000).
 
+## GitHub repositories
+
+```ts
+import { extractGitHub } from 'ritaglio/github'
+
+const url = 'https://github.com/biotomas/ipasir'
+const repo = await extractGitHub(url)
+console.log(repo.markdown, repo.canonicalUrl, repo.readme?.sourceUrl)
+
+// Optionally use the caller's GitHub token.
+const authenticated = await extractGitHub(url, { env: { GH_TOKEN: process.env.GH_TOKEN } })
+```
+
+Pass a public repository root URL. The result includes its description, topics, star count, default branch, current commit SHA, and README rendered as Markdown. Use `canonicalUrl` for the search result and `readme.sourceUrl` to cite the file at that commit. Relative links and images resolve from the README’s directory within that revision. `links` contains unique HTTP(S) hyperlink destinations and `readme.images` lists image URLs.
+
+A repository with commits and no README returns metadata and `readme: undefined`. An empty repository raises `GitHubError` with code `empty_repository`. Requests are anonymous by default. The adapter reads `GH_TOKEN` only from the supplied `env` object and accepts an injectable `fetch`, an abort `signal`, and a total `timeoutMs` (default 20000).
+
 ## Run locally
 
 ```sh
@@ -52,4 +69,4 @@ mise exec -- pnpm build
 mise exec -- pnpm --filter ritaglio exec node --input-type=module -e "import { extractX } from 'ritaglio/x'; console.log((await extractX('https://x.com/composio/status/2125633766869913685')).markdown)"
 ```
 
-Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples and five arXiv papers. Live requests use FxEmbed and arXiv. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.
+Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples, five arXiv papers, and four GitHub repositories. Live requests use FxEmbed, arXiv, and GitHub. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.

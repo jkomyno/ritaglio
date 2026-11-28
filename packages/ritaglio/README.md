@@ -1,6 +1,6 @@
 # Ritaglio
 
-Extract public X content and arXiv papers as Markdown through separate ESM imports.
+Extract public X posts, arXiv papers, and GitHub repository READMEs as Markdown through separate ESM imports.
 
 ## X posts, articles, and threads
 
@@ -42,3 +42,20 @@ When arXiv offers HTML, the adapter uses `htmlparser2` to extract the article. M
 Use a math-aware Markdown reader for the whole paper. For a single equation, pass `formula.markdownTex` to `katex.renderToString` with `{ displayMode: formula.display }`. Ritaglio keeps the original author notation in `formula.tex`. For paper-defined commands such as `\lfp`, it reads the operator’s letters, style, and scripts from arXiv’s presentation MathML. If it cannot convert a presentation and the source uses unsupported commands, Markdown links to the original equation and `markdownTex` is absent. KaTeX runs only in Ritaglio’s tests.
 
 When arXiv offers only PDF, or its advertised HTML returns 404 or 410, `format` is `'abstract'`. The adapter returns abstract Markdown and a `pdfUrl` for a backend PDF processor. Abstract-only Markdown keeps unrecognized TeX commands in code spans. Requests only retrieve HTML. Network failures, rate limits, and malformed paper pages throw `ArxivError` with a `code`. Options include `fetch`, `signal`, and a total `timeoutMs` (default 20000).
+
+## GitHub repositories
+
+```ts
+import { extractGitHub } from 'ritaglio/github'
+
+const url = 'https://github.com/biotomas/ipasir'
+const repo = await extractGitHub(url)
+console.log(repo.markdown, repo.canonicalUrl, repo.readme?.sourceUrl)
+
+// Optionally use the caller's GitHub token.
+const authenticated = await extractGitHub(url, { env: { GH_TOKEN: process.env.GH_TOKEN } })
+```
+
+Pass a public repository root URL. The result includes its description, topics, star count, default branch, current commit SHA, and README rendered as Markdown. Use `canonicalUrl` for the search result and `readme.sourceUrl` to cite the file at that commit. Relative links and images resolve from the README’s directory within that revision. `links` contains unique HTTP(S) hyperlink destinations and `readme.images` lists image URLs.
+
+A repository with commits and no README returns metadata and `readme: undefined`. An empty repository raises `GitHubError` with code `empty_repository`. Requests are anonymous by default. The adapter reads `GH_TOKEN` only from the supplied `env` object and accepts an injectable `fetch`, an abort `signal`, and a total `timeoutMs` (default 20000).
