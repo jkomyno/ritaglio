@@ -31,6 +31,8 @@ const article = await extractArticle(url, {
 })
 ```
 
+For a server-side compatibility check, the macOS user agent for [Brave 1.100.59](https://github.com/brave/brave-browser/releases/tag/v1.100.59) was `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36`. On November 28, 2026, it produced the same Markdown as the default fetcher on [Manning’s book page](https://www.manning.com/books/knowledge-graphs-and-llms-in-action). Both requests to [ACM’s ePDF](https://dl.acm.org/doi/epdf/10.1145/3808346) received an HTTP 403 HTML challenge, which Ritaglio reported as `upstream_failure`.
+
 ## X posts, articles, and threads
 
 Extract a public X post, article, or same-author thread as Markdown. Images link directly to the image file. Videos include a direct video link and a poster when one is available. Article illustrations stay alongside their paragraphs, and quoted posts retain attribution and media.
