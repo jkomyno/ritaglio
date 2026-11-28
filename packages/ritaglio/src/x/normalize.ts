@@ -163,7 +163,9 @@ function normalizeArticle(
         const markdown = nonEmptyString(data?.markdown)
 
         if (markdown) {
-          blocks.push({ type: 'code', text: markdown })
+          const fenced = /^(`{3,})([\w+-]*)[^\S\n]*\n([\s\S]*?)\n\1$/.exec(markdown)
+
+          blocks.push({ type: 'code', text: fenced?.[3] ?? markdown, language: fenced?.[2] })
         } else {
           warnings.push('unsupported_entity')
         }

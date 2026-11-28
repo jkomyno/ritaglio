@@ -104,7 +104,7 @@ function renderBlock(block: XContentBlock): string {
     case 'code': {
       const fence = '`'.repeat(Math.max(3, longestBacktickRun(block.text) + 1))
 
-      return `${fence}\n${block.text}\n${fence}`
+      return `${fence}${block.language ?? ''}\n${block.text}\n${fence}`
     }
     case 'media':
     case 'paragraph':

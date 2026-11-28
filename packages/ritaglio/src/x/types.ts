@@ -32,6 +32,7 @@ export interface XContentBlock {
   text: string
   media?: XContentMedia
   depth?: number
+  language?: string
   level?: 1 | 2 | 3
   spans?: XInlineSpan[]
 }

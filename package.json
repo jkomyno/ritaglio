@@ -24,7 +24,7 @@
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm install",
     "release": "pnpm build && changeset publish",
-    "test:live": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/live"
+    "test:live": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/live/examples.live.ts"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "catalog:",
