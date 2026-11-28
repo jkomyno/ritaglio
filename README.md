@@ -48,12 +48,13 @@ When arXiv offers only PDF, or its advertised HTML returns 404 or 410, `format` 
 ```ts
 import { extractGitHub } from 'ritaglio/github'
 
-const url = 'https://github.com/biotomas/ipasir'
-const repo = await extractGitHub(url)
+const repo = await extractGitHub('https://github.com/jkomyno/uniku')
 console.log(repo.markdown, repo.canonicalUrl, repo.readme?.sourceUrl)
 
 // Optionally use the caller's GitHub token.
-const authenticated = await extractGitHub(url, { env: { GH_TOKEN: process.env.GH_TOKEN } })
+const authenticated = await extractGitHub('https://github.com/jkomyno/esmwell', {
+  env: { GH_TOKEN: process.env.GH_TOKEN },
+})
 ```
 
 Pass a public repository root URL. The result includes its description, topics, star count, default branch, current commit SHA, and README rendered as Markdown. Use `canonicalUrl` for the search result and `readme.sourceUrl` to cite the file at that commit. Relative links and images resolve from the README’s directory within that revision. `links` contains unique HTTP(S) hyperlink destinations and `readme.images` lists image URLs.
@@ -69,4 +70,4 @@ mise exec -- pnpm build
 mise exec -- pnpm --filter ritaglio exec node --input-type=module -e "import { extractX } from 'ritaglio/x'; console.log((await extractX('https://x.com/composio/status/2125633766869913685')).markdown)"
 ```
 
-Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples, five arXiv papers, and four GitHub repositories. Live requests use FxEmbed, arXiv, and GitHub. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.
+Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples, five arXiv papers, and two GitHub repositories. Live requests use FxEmbed, arXiv, and GitHub. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.

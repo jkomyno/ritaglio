@@ -48,12 +48,13 @@ When arXiv offers only PDF, or its advertised HTML returns 404 or 410, `format` 
 ```ts
 import { extractGitHub } from 'ritaglio/github'
 
-const url = 'https://github.com/biotomas/ipasir'
-const repo = await extractGitHub(url)
+const repo = await extractGitHub('https://github.com/jkomyno/uniku')
 console.log(repo.markdown, repo.canonicalUrl, repo.readme?.sourceUrl)
 
 // Optionally use the caller's GitHub token.
-const authenticated = await extractGitHub(url, { env: { GH_TOKEN: process.env.GH_TOKEN } })
+const authenticated = await extractGitHub('https://github.com/jkomyno/esmwell', {
+  env: { GH_TOKEN: process.env.GH_TOKEN },
+})
 ```
 
 Pass a public repository root URL. The result includes its description, topics, star count, default branch, current commit SHA, and README rendered as Markdown. Use `canonicalUrl` for the search result and `readme.sourceUrl` to cite the file at that commit. Relative links and images resolve from the README’s directory within that revision. `links` contains unique HTTP(S) hyperlink destinations and `readme.images` lists image URLs.
