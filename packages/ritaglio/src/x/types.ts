@@ -28,8 +28,9 @@ export interface XInlineSpan {
 }
 
 export interface XContentBlock {
-  type: 'paragraph' | 'heading' | 'ordered-list-item' | 'unordered-list-item' | 'blockquote' | 'code'
+  type: 'paragraph' | 'heading' | 'ordered-list-item' | 'unordered-list-item' | 'blockquote' | 'code' | 'media'
   text: string
+  media?: XContentMedia
   depth?: number
   level?: 1 | 2 | 3
   spans?: XInlineSpan[]
@@ -43,6 +44,8 @@ export interface XContentMedia {
 }
 
 export interface XQuotedContent {
+  spans: XInlineSpan[]
+  media: XContentMedia[]
   author: XContentAuthor
   text: string
   url?: string

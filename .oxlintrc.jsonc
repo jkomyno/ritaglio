@@ -67,6 +67,8 @@
         "next": "const",
       },
     ],
+    "no-underscore-dangle": ["error", { "allow": ["__typename"] }],
+    "oxc/no-map-spread": "off",
     "curly": ["error", "all"],
     "constructor-super": "error",
     "for-direction": "error",

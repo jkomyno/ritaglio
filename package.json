@@ -18,7 +18,7 @@
     "format:ci": "oxfmt . --check",
     "format": "oxfmt .",
     "lint:ci": "pnpm format:ci && oxlint .",
-    "lint": "pnpm format && oxlint . --fix --fix-dangerously",
+    "lint": "pnpm format && oxlint . --fix",
     "lint:fix": "pnpm lint",
     "test": "bun --conditions=@ritaglio/source test ./packages/ritaglio/__tests__/unit",
     "changeset": "changeset",
