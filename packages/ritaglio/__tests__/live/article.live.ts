@@ -36,6 +36,56 @@ test('keeps the barcode snippet, diagram references and equations when RSS provi
 
 test.each([
   {
+    url: 'https://paseo.sh/blog/i-was-wrong-about-electron',
+    title: 'I was wrong about Electron',
+    passages: ['<https://github.com/tauri-apps/plugins-workspace/issues/2150>', 'tradeoffs objectively.'],
+  },
+  {
+    url: 'https://cintu07.github.io/posts/batch-invariance/',
+    title: 'why speculative decoding changed my output',
+    passages: ['## floats care about order', '## the receipts', '![fig. 1:'],
+    authors: ['Pawan Kalyan'],
+    publishedAt: '2026-10-26',
+  },
+  {
+    url: 'https://www.manning.com/books/knowledge-graphs-and-llms-in-action',
+    title: 'Knowledge Graphs and LLMs in Action',
+    passages: [
+      '## about the book',
+      'ISBN 9781633439894',
+      '<https://github.com/alenegro81/knowledge-graphs-and-llms-in-action>',
+    ],
+    authors: ['Alessandro Negro', 'Vlastimil Kus', 'Giuseppe Futia', 'Fabio Montagna'],
+    publishedAt: '2025-10-02',
+    excluded: 'choose one free eBook per month',
+  },
+  {
+    url: 'https://xuewyang.github.io/posts/kv/',
+    title: 'KV cache internals: PagedAttention, RadixAttention, speculative decoding',
+    passages: ['## A KV cache in PyTorch', '## Cheat sheet', '<https://arxiv.org/abs/2405.04434>', '```python'],
+    authors: ['Xuewen Yang'],
+    publishedAt: '2026-11-09T00:00:00Z',
+  },
+  {
+    url: 'https://www.jamesbriggs.io/beating-jev-with-oss',
+    title: 'Beating Jev with OSS',
+    passages: ['## Building a Dataset', '![Reliability charts', '## What to Make of Local Decision Models'],
+  },
+  {
+    url: 'https://durability.shirei.dev/concepts/',
+    title: 'Concepts & guarantees',
+    passages: ['## At-least-once execution', '```ts', '## Stable and experimental surfaces'],
+  },
+  {
+    url: 'https://deusexperiments.com/research/how-do-models-lose-weight-without-crying/',
+    title: 'How do models lose weight without crying?',
+    passages: [
+      '## Results Across Four Model Families',
+      '## Updating From 25 Mistakes Without Forgetting',
+      '<https://arxiv.org/abs/2106.09685>',
+    ],
+  },
+  {
     url: 'https://blog.cloudflare.com/deno-joins-cloudflare/',
     title: 'Deno is joining Cloudflare',
     passages: ['### The Plan', '<https://github.com/cloudflare/workerd>'],
@@ -63,6 +113,8 @@ test.each([
     url: 'https://www.prisma.io/blog/moving-prismas-control-plane-to-prisma-postgres',
     title: "How We Moved Prisma's Control Plane to Prisma Postgres Without Downtime",
     passages: [
+      '### Does Postgres logical replication replicate schema changes?',
+      '### How do you verify the data after logical replication finishes?',
       'SELECT c.relname AS table_without_primary_key',
       '<https://www.postgresql.org/docs/current/logical-replication.html>',
     ],
@@ -80,7 +132,12 @@ test.each([
     url: 'https://www.anthropic.com/claude-opus-5-5',
     title: 'Claude Opus 5.5',
     excluded: 'Terminal-Bench 4.0¹ |  |',
-    passages: ['| Fable 5.1 |', '## Availability', '<https://anthropic.com/claude-opus-5-5-system-card>'],
+    passages: [
+      '| Fable 5.1 |',
+      '## Availability',
+      'Financial firms need outputs that are consistently correct.',
+      '<https://anthropic.com/claude-opus-5-5-system-card>',
+    ],
   },
   {
     url: 'https://www.anthropic.com/research/components-of-agent-memory',
@@ -94,12 +151,24 @@ test.each([
   {
     url: 'https://magic.dev/blog/pretraining',
     title: '>10x More Efficient Pretraining',
-    passages: ['## Evaluating generalization', '## No shortcuts', '<https://arxiv.org/abs/2203.15556>'],
+    passages: [
+      '## Evaluating generalization',
+      '## No shortcuts',
+      'DeepSeek V4 Flash: 0.206 bpb',
+      'DeepSeek V4 Flash: 0.415 bpb',
+      '[^1]: ',
+      '<https://arxiv.org/abs/2203.15556>',
+    ],
   },
   {
     url: 'https://magic.dev/blog/100m-token-context-windows',
     title: '100M Token Context Windows',
-    passages: ['## Evaluating Context Windows', '```\nCompletion YOJVrdjK', '<https://arxiv.org/abs/2312.00752>'],
+    passages: [
+      '## Evaluating Context Windows',
+      '[^1]: ',
+      '```\nCompletion YOJVrdjK',
+      '<https://arxiv.org/abs/2312.00752>',
+    ],
   },
   {
     url: 'https://research.meta.ai/blog/muse-spark-open',
@@ -118,10 +187,15 @@ test.each([
   },
 ])(
   'extracts article content from $url',
-  async ({ url, title, passages, excluded }) => {
+  async ({ url, title, passages, excluded, authors, publishedAt }) => {
     const doc = await extractArticle(url)
 
     expect(doc.title).toContain(title)
+
+    if (authors) {
+      expect(doc.authors).toEqual([...authors])
+      expect(doc.publishedAt).toBe(publishedAt)
+    }
 
     for (const passage of passages) {
       expect(doc.markdown).toContain(passage)
@@ -172,4 +246,28 @@ test('extracts server-rendered OpenKernel rules or identifies an empty app shell
   expect(doc.markdown).toContain('## Environment')
   expect(doc.markdown).toContain('## Validation')
   expect(doc.links).toContain(new URL('/terms.pdf', url).href)
+}, 30_000)
+
+test('handles the ACM ePDF according to the publisher response', async () => {
+  const url = 'https://dl.acm.org/doi/epdf/10.1145/3808346'
+  const response = await fetch(url, { signal: AbortSignal.timeout(20_000) })
+  const extraction = extractArticle(url, { fetch: async () => response, feed: 'off' })
+
+  if ([401, 403].includes(response.status)) {
+    expect(await extraction.catch((error: unknown) => error)).toMatchObject({
+      code: 'upstream_failure',
+      message: 'The publisher returned HTTP ' + response.status,
+    })
+    return
+  }
+
+  if (response.ok && response.headers.get('content-type')?.startsWith('application/pdf')) {
+    expect(await extraction.catch((error: unknown) => error)).toMatchObject({ code: 'invalid_document' })
+    return
+  }
+
+  const doc = await extraction
+
+  expect(doc.title).toContain('Evolving Abstract Transformers')
+  expect(doc.markdown.toLowerCase()).toContain('abstract interpretation')
 }, 30_000)

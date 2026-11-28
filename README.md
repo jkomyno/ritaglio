@@ -11,11 +11,25 @@ const article = await extractArticle('https://research.google/blog/supercharging
 console.log(article.title, article.markdown, article.links, article.images)
 ```
 
-Pass the URL of a public HTML article. Markdown keeps headings, code blocks, links, images, captions, lists, tables, and available TeX annotations in reading order. Links and images resolve against the page's URL or its HTML base URL. Labeled inline SVG diagrams link back to their location in the page. The extractor reads the publisher's HTML and works without a browser or JavaScript execution.
+Pass the URL of a public HTML article. Markdown keeps headings, code blocks, links, images, captions, lists, tables, and available TeX annotations in reading order. Links and images resolve against the page's URL or its HTML base URL. Labeled inline SVG diagrams link back to the source figure and retain descriptions and publisher-supplied chart readings. Markdown preserves labeled tab content, FAQ answers, and paired footnotes. The extractor reads the publisher's HTML and works without a browser or JavaScript execution.
+
+The result includes `authors` in publisher order and optional `publishedAt`, `language`, and `description` from the page. An empty author list means the extractor found no declared authors. Publication dates retain the precision supplied by the publisher.
 
 The default `feed: 'auto'` tries an advertised RSS or Atom feed when the extracted body is shorter than 320 Markdown characters. Use `feed: 'prefer'` to check the feed first after discovery, or `feed: 'off'` for page-only extraction. The entry URL must match the requested, redirected, or canonical article URL. RSS full content and embedded Atom HTML/XHTML are eligible. A summary-only entry falls back to the page. The result reports `source` (`'page'` or `'feed'`) and the discovered `feedUrl` when present.
 
-Options include an injectable `fetch`, an `AbortSignal`, and a total `timeoutMs` (default 20000). Each downloaded document has an 8 MiB limit. Failures throw an `ArticleError` with a machine-readable `code`.
+Options include an injectable `fetch`, an `AbortSignal`, and a total `timeoutMs` (default 20000). Each downloaded document has an 8 MiB limit. Failures throw an `ArticleError` with a machine-readable `code`. An HTTP 403 produces `upstream_failure` with the status in its message. A successful PDF response produces `invalid_document`.
+
+To identify your server-side fetcher to a publisher, pass a `fetch` function that preserves the request headers and abort signal.
+
+```ts
+const article = await extractArticle(url, {
+  fetch(url, init) {
+    const headers = new Headers(init?.headers)
+    headers.set('User-Agent', 'ExampleReader/1.0 (+https://example.org/reader)')
+    return fetch(url, { ...init, headers })
+  },
+})
+```
 
 ## X posts, articles, and threads
 
@@ -123,4 +137,4 @@ mise exec -- pnpm build
 mise exec -- pnpm --filter ritaglio exec node --input-type=module -e "import { extractX } from 'ritaglio/x'; console.log((await extractX('https://x.com/composio/status/2125633766869913685')).markdown)"
 ```
 
-Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples, five arXiv papers, two GitHub repositories, five Hugging Face repositories, and 17 web pages. Live checks fetch from FxEmbed, arXiv, GitHub, Hugging Face, and the article publishers. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.
+Run `pnpm test` for deterministic Bun tests and `pnpm test:live` for seven X examples, five arXiv papers, two GitHub repositories, five Hugging Face repositories, and 25 web URLs. Live checks fetch from FxEmbed, arXiv, GitHub, Hugging Face, and the article publishers. Media files stay on the source CDN. Ritaglio returns their URLs without downloading or archiving them.
