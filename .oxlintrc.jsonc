@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest"],
-  "jsPlugins": [{ "name": "stylistic", "specifier": "@stylistic/eslint-plugin" }],
+  "jsPlugins": ["./oxlint-plugins/errors.mjs", { "name": "stylistic", "specifier": "@stylistic/eslint-plugin" }],
   "options": {
     "typeAware": true,
     "maxWarnings": 0,
@@ -141,6 +141,7 @@
     "valid-typeof": "error",
   },
   "overrides": [
+    { "files": ["**/src/**/*.ts"], "rules": { "ritaglio/no-bare-error": "error" } },
     {
       "files": ["**/__tests__/**/*.ts"],
       "env": { "vitest": true },
