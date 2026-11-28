@@ -65,21 +65,3 @@ export interface XContentDocument {
   quote?: XQuotedContent
   warnings: XContentWarning[]
 }
-
-export type XToMarkdownErrorCode =
-  | 'invalid_url'
-  | 'content_unavailable'
-  | 'unsupported_content'
-  | 'upstream_rate_limited'
-  | 'upstream_timeout'
-  | 'upstream_unavailable'
-
-export class XToMarkdownError extends Error {
-  constructor(
-    public readonly code: XToMarkdownErrorCode,
-    message: string,
-  ) {
-    super(message)
-    this.name = 'XToMarkdownError'
-  }
-}

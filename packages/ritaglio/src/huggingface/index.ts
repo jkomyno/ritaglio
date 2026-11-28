@@ -1,6 +1,8 @@
 import { escapeMarkdown, formatDestination } from '../internal/markdown'
 import { asRecord } from '../internal/record'
-import { reference, hubReader, jsonObject, validId, HuggingFaceError, type ExtractHuggingFaceOptions } from './hub'
+import { HuggingFaceError } from './error'
+import { HUGGING_FACE, reference, hubReader, jsonObject, validId, type ExtractHuggingFaceOptions } from './hub'
+import { runExtraction } from '../internal/request'
 import {
   datasetMetadata,
   modelMetadata,
@@ -11,7 +13,8 @@ import {
   type ModelMetadata,
 } from './metadata'
 
-export { HuggingFaceError, type HuggingFaceErrorCode, type ExtractHuggingFaceOptions } from './hub'
+export type { ExtractHuggingFaceOptions } from './hub'
+export { HuggingFaceError, HUGGINGFACE_ERROR_CODES, type HuggingFaceErrorCode } from './error'
 export type { BaseModel, DatasetMetadata, ModelMetadata, ModelVariant } from './metadata'
 
 export {
@@ -84,6 +87,12 @@ function summary(data: RepositoryDetails): string[] {
   ]
 }
 
+/**
+ * Extracts a public Hugging Face model or dataset card pinned to a revision.
+ *
+ * @throws {HuggingFaceError} With a code from `HUGGINGFACE_ERROR_CODES`: `invalid_url` before any request for an
+ * unsupported URL or revision, `unavailable` for a private or missing repository, or a shared transport code.
+ */
 export async function extractHuggingFace(
   input: string,
   options: ExtractHuggingFaceOptions = {},
@@ -91,11 +100,6 @@ export async function extractHuggingFace(
   const { kind, id } = reference(input)
   const prefix = kind === 'dataset' ? 'datasets/' : ''
   const api = '/api/' + kind + 's/'
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? 20_000)
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
-
-  signal.throwIfAborted()
-  const read = hubReader(options, signal)
   // FineWeb alone lists tens of thousands of shards. Its card contains the dataset configurations.
   const query =
     kind === 'model'
@@ -112,7 +116,8 @@ export async function extractHuggingFace(
     throw new HuggingFaceError('invalid_url', 'Expected a non-empty Hub revision.')
   }
 
-  try {
+  return runExtraction(HUGGING_FACE, options, async (session) => {
+    const read = hubReader(session, options.env?.HF_TOKEN)
     const info = jsonObject(await read(api + id + (rev ? '/revision/' + encodeURIComponent(rev) : '') + '?' + query))
 
     if (info?.private === true) {
@@ -208,23 +213,5 @@ export async function extractHuggingFace(
       card,
       markdown,
     }
-  } catch (error) {
-    if (options.signal?.aborted) {
-      throw options.signal.reason
-    }
-
-    if (timeout.aborted) {
-      throw new HuggingFaceError('timeout', 'Hugging Face exceeded the request deadline.')
-    }
-
-    if (error instanceof HuggingFaceError) {
-      throw error
-    }
-
-    if (error instanceof SyntaxError) {
-      throw new HuggingFaceError('invalid_document', 'Invalid Hub JSON document.')
-    }
-
-    throw new HuggingFaceError('upstream_failure', 'Could not retrieve the Hub repository.')
-  }
+  })
 }

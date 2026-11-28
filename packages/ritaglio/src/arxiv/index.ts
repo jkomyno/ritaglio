@@ -1,15 +1,17 @@
 import { wrapInlineCode } from '../internal/markdown'
 import { DomUtils, parseDocument } from 'htmlparser2'
-import { readDocument, type ArxivFetch } from './fetch'
 import { portableSource } from './math'
 import { escapeProse, joinInline, renderPaper, type ArxivFormula } from './paper'
-import { ArxivError, parseArxivUrl, type ArxivReference } from './reference'
+import { ArxivError } from './error'
+import { parseArxivUrl, type ArxivReference } from './reference'
+import { runExtraction, type ReadRequest, type Session, type Source } from '../internal/request'
 
-export { ArxivError, parseArxivUrl, type ArxivErrorCode, type ArxivReference } from './reference'
+export { ArxivError, ARXIV_ERROR_CODES, type ArxivErrorCode } from './error'
+export { parseArxivUrl, type ArxivReference } from './reference'
 export type { ArxivFormula } from './paper'
 
 export interface ExtractArxivOptions {
-  fetch?: ArxivFetch
+  fetch?: (url: string, init?: RequestInit) => Promise<Response>
   signal?: AbortSignal
   timeoutMs?: number
 }
@@ -30,6 +32,15 @@ interface PaperMetadata {
 export type ArxivExtraction = PaperMetadata &
   ({ format: 'html'; htmlUrl: string } | { format: 'abstract'; htmlUrl?: undefined })
 
+function pinnedReference(url: string): ArxivReference | undefined {
+  try {
+    return parseArxivUrl(url)
+  } catch {
+    // A malformed upstream `og:url` makes the document invalid; the caller's URL was already accepted.
+    return undefined
+  }
+}
+
 function readMetadata(html: string, reference: ArxivReference) {
   const doc = parseDocument(html)
   const tags = DomUtils.getElementsByTagName('meta', doc.children)
@@ -39,7 +50,7 @@ function readMetadata(html: string, reference: ArxivReference) {
       .map((tag) => tag.attribs.content?.trim())
       .filter((value): value is string => Boolean(value))
   const url = values('og:url')[0] ?? ''
-  const pinned = url.startsWith('https://arxiv.org/abs/') ? parseArxivUrl(url) : undefined
+  const pinned = url.startsWith('https://arxiv.org/abs/') ? pinnedReference(url) : undefined
   const title = values('citation_title')[0]
   const abstract = values('citation_abstract')[0]
 
@@ -103,11 +114,19 @@ function metadataMarkdown(text: string): string {
   return joinInline(markdown, escapeProse(text.slice(offset)))
 }
 
-async function extract(reference: ArxivReference, fetcher: ArxivFetch, signal: AbortSignal): Promise<ArxivExtraction> {
-  const landing = await readDocument(reference.abstractUrl, fetcher, signal, false)
+const ARXIV: Source = { name: 'arXiv', error: ArxivError }
+
+const HTML: ReadRequest = {
+  accept: 'text/html',
+  contentTypes: ['text/html', 'application/xhtml+xml'],
+  maxBytes: 16 * 1024 * 1024,
+}
+
+async function readPaper(reference: ArxivReference, session: Session): Promise<ArxivExtraction> {
+  const landing = (await session.read(reference.abstractUrl, HTML)).text
   const metadata = readMetadata(landing, reference)
   const { htmlUrl, title, authors, abstract, pdfUrl, abstractUrl } = metadata
-  const html = htmlUrl ? await readDocument(htmlUrl, fetcher, signal, true) : undefined
+  const html = htmlUrl ? (await session.readOptional(htmlUrl, HTML))?.text : undefined
   const header = '# ' + metadataMarkdown(title.replace(/[\r\n]+/g, ' ')) + '\n\n' + authors.map(escapeProse).join(' · ')
   const footer = '[arXiv](<' + abstractUrl + '>) · [PDF](<' + pdfUrl + '>)'
 
@@ -147,28 +166,14 @@ async function extract(reference: ArxivReference, fetcher: ArxivFetch, signal: A
   }
 }
 
+/**
+ * Extracts a versioned arXiv paper as Markdown from its HTML rendering, or its abstract when arXiv offers only PDF.
+ *
+ * @throws {ArxivError} With a code from `ARXIV_ERROR_CODES`: `invalid_url` before any request, `unavailable` for a
+ * missing paper or version, or a shared transport code.
+ */
 export async function extractArxiv(url: string, options: ExtractArxivOptions = {}): Promise<ArxivExtraction> {
   const reference = parseArxivUrl(url)
-  const deadline = AbortSignal.timeout(options.timeoutMs ?? 20_000)
-  const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
 
-  signal.throwIfAborted()
-
-  try {
-    return await extract(reference, options.fetch ?? fetch, signal)
-  } catch (error) {
-    if (options.signal?.aborted) {
-      throw options.signal.reason
-    }
-
-    if (deadline.aborted) {
-      throw new ArxivError('timeout', 'arXiv exceeded the request deadline.')
-    }
-
-    if (error instanceof ArxivError) {
-      throw error
-    }
-
-    throw new ArxivError('upstream_failure', 'Could not read the arXiv document.')
-  }
+  return runExtraction(ARXIV, options, async (session) => readPaper(reference, session))
 }

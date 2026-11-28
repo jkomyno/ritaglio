@@ -1,9 +1,12 @@
 import { webUrl } from '../internal/url'
 import { DomUtils, parseDocument } from 'htmlparser2'
 import { escapeMarkdown, formatDestination } from '../internal/markdown'
-import { permalink, postId, readPost, RedditError, type ExtractRedditOptions, type RedditSource } from './api'
+import { permalink, postId, providerName, readPost, type ExtractRedditOptions, type RedditSource } from './api'
+import { RedditError } from './error'
+import { runExtraction } from '../internal/request'
 
-export { RedditError, type ExtractRedditOptions, type RedditErrorCode, type RedditSource } from './api'
+export type { ExtractRedditOptions, RedditSource } from './api'
+export { RedditError, REDDIT_ERROR_CODES, type RedditErrorCode } from './error'
 
 export interface RedditExtraction {
   source: RedditSource
@@ -51,7 +54,7 @@ function submission(
     ((requireVisibility || post.subreddit_type !== undefined) &&
       !['public', 'restricted'].includes(String(post.subreddit_type)))
   ) {
-    throw new RedditError('post_unavailable', 'Expected an available public post.')
+    throw new RedditError('unavailable', 'Expected an available public post.')
   }
 
   const canonicalUrl = 'https://www.reddit.com' + post.permalink
@@ -110,34 +113,21 @@ function submission(
   }
 }
 
+/**
+ * Extracts a public Reddit submission. URL-only calls read the Arctic Shift archive; a token in
+ * `env.REDDIT_ACCESS_TOKEN` selects Reddit's API.
+ *
+ * @throws {RedditError} With a code from `REDDIT_ERROR_CODES`: `invalid_url` before any request, `unavailable` for a
+ * missing or deleted post, or a shared transport code.
+ */
 export async function extractReddit(url: string, options: ExtractRedditOptions = {}): Promise<RedditExtraction> {
   const id = postId(url)
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? 20_000)
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+  const token = options.env?.REDDIT_ACCESS_TOKEN
+  const source = options.source ?? (token ? 'reddit' : 'arctic-shift')
 
-  signal.throwIfAborted()
+  return runExtraction({ name: providerName(source), error: RedditError }, options, async (session) => {
+    const post = await readPost(session, id, source, token)
 
-  try {
-    const source = options.source ?? (options.env?.REDDIT_ACCESS_TOKEN ? 'reddit' : 'arctic-shift')
-    const post = await readPost(id, source, options, signal)
-
-    signal.throwIfAborted()
-    return submission(post, id, source, source === 'arctic-shift' || !!options.env?.REDDIT_ACCESS_TOKEN)
-  } catch (error) {
-    options.signal?.throwIfAborted()
-
-    if (timeout.aborted) {
-      throw new RedditError('timeout', 'Reddit exceeded the request deadline.')
-    }
-
-    if (error instanceof RedditError) {
-      throw error
-    }
-
-    if (error instanceof SyntaxError) {
-      throw new RedditError('invalid_document', 'Expected Reddit submission JSON.')
-    }
-
-    throw new RedditError('upstream_failure', 'Could not retrieve the Reddit post.')
-  }
+    return submission(post, id, source, source === 'arctic-shift' || !!token)
+  })
 }

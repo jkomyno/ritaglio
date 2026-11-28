@@ -3,26 +3,18 @@ import { extractX } from 'ritaglio/x'
 
 const url = 'https://x.com/i/status/1'
 const failureCases: [string, () => Response, string][] = [
-  ['missing', () => new Response(null, { status: 404 }), 'content_unavailable'],
-  ['rate limit', () => new Response(null, { status: 429 }), 'upstream_rate_limited'],
-  ['JSON rate limit', () => Response.json({ code: 429 }), 'upstream_rate_limited'],
-  ['redirect', () => Response.redirect('https://example.org'), 'upstream_unavailable'],
-  ['non-JSON', () => new Response('<html>login</html>'), 'upstream_unavailable'],
-  [
-    'invalid JSON',
-    () => new Response('{', { headers: { 'Content-Type': 'application/json' } }),
-    'upstream_unavailable',
-  ],
-  [
-    'different focal ID',
-    () => Response.json({ code: 200, status: { id: '2', text: 'other' } }),
-    'upstream_unavailable',
-  ],
+  ['missing', () => new Response(null, { status: 404 }), 'unavailable'],
+  ['rate limit', () => new Response(null, { status: 429 }), 'rate_limited'],
+  ['JSON rate limit', () => Response.json({ code: 429 }), 'rate_limited'],
+  ['redirect', () => Response.redirect('https://example.org'), 'upstream_failure'],
+  ['non-JSON', () => new Response('<html>login</html>'), 'invalid_document'],
+  ['invalid JSON', () => new Response('{', { headers: { 'Content-Type': 'application/json' } }), 'invalid_document'],
+  ['different focal ID', () => Response.json({ code: 200, status: { id: '2', text: 'other' } }), 'invalid_document'],
   ['empty post', () => Response.json({ code: 200, status: { id: '1', text: '' } }), 'unsupported_content'],
   [
     'large streamed body',
     () => new Response(new Uint8Array(2 * 1024 * 1024 + 1), { headers: { 'Content-Type': 'application/json' } }),
-    'upstream_unavailable',
+    'response_too_large',
   ],
 ]
 test.each(failureCases)('%s has a stable error code', async (_name, response, code) => {

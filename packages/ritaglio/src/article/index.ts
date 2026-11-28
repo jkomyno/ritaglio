@@ -1,30 +1,14 @@
 import { webUrl } from '../internal/url'
 import { escapeMarkdown } from '../internal/markdown'
-import { readBoundedText } from '../internal/text'
+import { ArticleError } from './error'
+import { runExtraction, type ReadRequest, type Source } from '../internal/request'
 import { parsePage } from './document'
 import { readEntry } from './feed'
 import { renderContent, type ArticleContent } from './markdown'
 
 import type { ArticleMetadata } from './metadata'
 
-export type ArticleErrorCode =
-  | 'invalid_url'
-  | 'unavailable'
-  | 'rate_limited'
-  | 'invalid_document'
-  | 'response_too_large'
-  | 'upstream_failure'
-  | 'timeout'
-
-export class ArticleError extends Error {
-  constructor(
-    public readonly code: ArticleErrorCode,
-    message: string,
-  ) {
-    super(message)
-    this.name = 'ArticleError'
-  }
-}
+export { ArticleError, ARTICLE_ERROR_CODES, type ArticleErrorCode } from './error'
 
 export interface ExtractArticleOptions {
   fetch?: (url: string, init?: RequestInit) => Promise<Response>
@@ -40,53 +24,30 @@ export interface ArticleExtraction extends ArticleContent, ArticleMetadata {
   feedUrl?: string
 }
 
-async function read(
-  url: string,
-  feed: boolean,
-  fetcher: NonNullable<ExtractArticleOptions['fetch']>,
-  signal: AbortSignal,
-) {
-  const response = await fetcher(url, {
-    headers: {
-      Accept: feed
-        ? 'application/rss+xml, application/atom+xml, application/xml, text/xml'
-        : 'text/html, application/xhtml+xml',
-    },
-    credentials: 'omit',
-    signal,
-  })
-  const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
-  const valid = feed
-    ? ['application/rss+xml', 'application/atom+xml', 'application/xml', 'text/xml']
-    : ['text/html', 'application/xhtml+xml']
-
-  if (!response.ok || !response.body || (mime && !valid.includes(mime))) {
-    await response.body?.cancel()
-
-    if (response.status === 429) {
-      throw new ArticleError('rate_limited', 'The publisher rate limited the request.')
-    }
-
-    if (response.status === 404 || response.status === 410) {
-      throw new ArticleError('unavailable', 'The publisher could not find the document.')
-    }
-
-    if (!response.ok) {
-      throw new ArticleError('upstream_failure', 'The publisher returned HTTP ' + response.status)
-    }
-
-    throw new ArticleError('invalid_document', 'Unexpected document type.')
-  }
-
-  const text = await readBoundedText(
-    response.body,
-    8 * 1024 * 1024,
-    () => new ArticleError('response_too_large', 'Document exceeds 8 MiB.'),
-  )
-
-  return { text, url: response.url || url }
+const PUBLISHER: Source = { name: 'The publisher', error: ArticleError }
+const MAX_BYTES = 8 * 1024 * 1024
+const PAGE_TYPES = ['text/html', 'application/xhtml+xml']
+const FEED_TYPES = ['application/rss+xml', 'application/atom+xml', 'application/xml', 'text/xml']
+// Publishers redirect across origins (www, regional and AMP hosts), and these requests carry no credentials.
+const PAGE: ReadRequest = {
+  accept: PAGE_TYPES.join(', '),
+  contentTypes: PAGE_TYPES,
+  maxBytes: MAX_BYTES,
+  redirects: 'follow',
+}
+const FEED: ReadRequest = {
+  accept: FEED_TYPES.join(', '),
+  contentTypes: FEED_TYPES,
+  maxBytes: MAX_BYTES,
+  redirects: 'follow',
 }
 
+/**
+ * Extracts a public HTML article as Markdown, falling back to a matching full-text RSS or Atom entry.
+ *
+ * @throws {ArticleError} With a code from `ARTICLE_ERROR_CODES`: `invalid_url` before any request,
+ * `invalid_document` for a non-HTML response or a page without a readable body, or a shared transport code.
+ */
 export async function extractArticle(input: string, options: ExtractArticleOptions = {}): Promise<ArticleExtraction> {
   const url = webUrl(input)
 
@@ -94,13 +55,8 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
     throw new ArticleError('invalid_url', 'Expected an absolute HTTP or HTTPS article URL.')
   }
 
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? 20_000)
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
-  const fetcher = options.fetch ?? fetch
-
-  try {
-    signal.throwIfAborted()
-    const document = await read(url, false, fetcher, signal)
+  return runExtraction(PUBLISHER, options, async (session) => {
+    const document = await session.read(url, PAGE)
     const page = parsePage(document.text, document.url)
     const { canonicalUrl, feedUrl } = page
     const policy = options.feed ?? 'auto'
@@ -111,7 +67,7 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
 
     if (feedUrl && policy !== 'off' && (policy === 'prefer' || content.markdown.length < 320)) {
       try {
-        const feed = await read(feedUrl, true, fetcher, signal)
+        const feed = await session.read(feedUrl, FEED)
         const entry = readEntry(feed.text, feed.url, [url, document.url, canonicalUrl], title)
 
         if (entry && (policy === 'prefer' || entry.markdown.length > content.markdown.length)) {
@@ -121,13 +77,13 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
         }
       } catch (error) {
         // A broken feed can still accompany a perfectly usable page.
-        if (signal.aborted || !content.markdown) {
+        if (session.signal.aborted || !content.markdown) {
           throw error
         }
       }
     }
 
-    signal.throwIfAborted()
+    session.signal.throwIfAborted()
 
     if (!content.markdown) {
       throw new ArticleError('invalid_document', 'The document contains no readable article body.')
@@ -148,17 +104,5 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
       description: page.description,
       thumbnailUrl: page.thumbnailUrl,
     }
-  } catch (error) {
-    options.signal?.throwIfAborted()
-
-    if (timeout.aborted) {
-      throw new ArticleError('timeout', 'Article extraction exceeded the deadline.')
-    }
-
-    if (error instanceof ArticleError) {
-      throw error
-    }
-
-    throw new ArticleError('upstream_failure', 'Could not retrieve the article.')
-  }
+  })
 }

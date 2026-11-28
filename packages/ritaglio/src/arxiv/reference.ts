@@ -1,21 +1,4 @@
-export type ArxivErrorCode =
-  | 'invalid_url'
-  | 'paper_unavailable'
-  | 'rate_limited'
-  | 'upstream_failure'
-  | 'invalid_document'
-  | 'response_too_large'
-  | 'timeout'
-
-export class ArxivError extends Error {
-  constructor(
-    public readonly code: ArxivErrorCode,
-    message: string,
-  ) {
-    super(message)
-    this.name = 'ArxivError'
-  }
-}
+import { ArxivError } from './error'
 
 export interface ArxivReference {
   id: string

@@ -1,6 +1,6 @@
 import { DomUtils, ElementType, parseDocument } from 'htmlparser2'
 import { escapeMarkdown, formatDestination, longestBacktickRun, wrapInlineCode } from '../internal/markdown'
-import { GitHubError } from './api'
+import { GitHubError } from './error'
 
 type Element = NonNullable<ReturnType<typeof DomUtils.findOne>>
 type Child = Element['children'][number]

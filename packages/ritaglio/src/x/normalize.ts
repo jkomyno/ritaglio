@@ -1,14 +1,14 @@
 import { asRecord } from '../internal/record'
-import {
-  XToMarkdownError,
-  type XContentAuthor,
-  type XContentBlock,
-  type XContentDocument,
-  type XContentMedia,
-  type XContentWarning,
-  type XInlineMark,
-  type XInlineSpan,
-  type XPostReference,
+import { XError } from './error'
+import type {
+  XContentAuthor,
+  XContentBlock,
+  XContentDocument,
+  XContentMedia,
+  XContentWarning,
+  XInlineMark,
+  XInlineSpan,
+  XPostReference,
 } from './types'
 
 const HTTPS_URL_CANDIDATE_RE = /https:\/\/[^\s<>"']+/giu
@@ -73,7 +73,7 @@ export function normalizeStatus(tweet: Record<string, unknown>, reference: XPost
   const quote = normalizeQuote(tweet.quote, warnings)
 
   if (blocks.length === 0 && media.length === 0 && !quote) {
-    throw new XToMarkdownError('unsupported_content', 'The post has no supported public content.')
+    throw new XError('unsupported_content', 'The post has no supported public content.')
   }
 
   const title = isArticle ? nonEmptyString(article?.title) : undefined

@@ -116,7 +116,7 @@ test('accepts historical anonymous listings without subreddit visibility and fai
   expect(post.body).toBe(benchmark)
   const credentialed = extractReddit(short, { fetch, env: { REDDIT_ACCESS_TOKEN: 'fixture' } })
 
-  expect(await credentialed.catch((e: unknown) => e)).toMatchObject({ code: 'post_unavailable' })
+  expect(await credentialed.catch((e: unknown) => e)).toMatchObject({ code: 'unavailable' })
 })
 
 test.each([
@@ -137,10 +137,10 @@ test.each([
 test.each([
   [payload({ id: 'other' }), 'invalid_document'],
   [payload({ permalink: '/r/elsewhere/comments/abc123/results/' }), 'invalid_document'],
-  [payload({ selftext: '[removed]' }), 'post_unavailable'],
-  [payload({ removed_by_category: 'moderator' }), 'post_unavailable'],
-  [payload({ subreddit_type: 'private' }), 'post_unavailable'],
-  [{ kind: 'Listing', data: { children: [] } }, 'post_unavailable'],
+  [payload({ selftext: '[removed]' }), 'unavailable'],
+  [payload({ removed_by_category: 'moderator' }), 'unavailable'],
+  [payload({ subreddit_type: 'private' }), 'unavailable'],
+  [{ kind: 'Listing', data: { children: [] } }, 'unavailable'],
 ])('handles missing or inconsistent submission data %#', async (value, code) => {
   expect(await extractReddit(url, { source: 'reddit', fetch: from(value) }).catch((e: unknown) => e)).toMatchObject({
     code,
@@ -148,9 +148,9 @@ test.each([
 })
 
 test.each([
-  [403, 'unauthorized'],
+  [403, 'access_denied'],
   [429, 'rate_limited'],
-  [404, 'post_unavailable'],
+  [404, 'unavailable'],
   [503, 'upstream_failure'],
   [200, 'invalid_document'],
 ])('handles a non-JSON HTTP %i response', async (status, code) => {
@@ -188,11 +188,11 @@ test('reads a public archive record with its rendered links and keeps Reddit cre
 })
 
 test.each([
-  [{ data: [] }, 'post_unavailable'],
+  [{ data: [] }, 'unavailable'],
   [{ data: [{ ...base, id: 'different' }] }, 'invalid_document'],
-  [{ data: [{ ...base, _meta: { was_deleted_later: true } }] }, 'post_unavailable'],
-  [{ data: [{ ...base, removed_by_category: 'automod_filtered' }] }, 'post_unavailable'],
-  [{ data: [{ ...base, subreddit_type: undefined }] }, 'post_unavailable'],
+  [{ data: [{ ...base, _meta: { was_deleted_later: true } }] }, 'unavailable'],
+  [{ data: [{ ...base, removed_by_category: 'automod_filtered' }] }, 'unavailable'],
+  [{ data: [{ ...base, subreddit_type: undefined }] }, 'unavailable'],
   [payload(), 'invalid_document'],
 ])('handles missing, mismatched and unavailable archive records %#', async (document, code) => {
   const result = extractReddit(short, { source: 'arctic-shift', fetch: from(document) })

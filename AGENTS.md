@@ -4,6 +4,6 @@ Use pnpm workspaces and the tool versions pinned in mise. Ship ESM only. Expose 
 
 Run tests with Bun and import assertions from `bun:test`. Exercise the public subpath with deterministic fixtures and an injected fetch. Keep live checks explicit. Run `pnpm lint:ci`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm check:exports` before pushing.
 
-Use single quotes, omit semicolons, and keep the statement spacing enforced by oxlint. Give extraction failures a typed error code so callers can branch on them.
+Use single quotes, omit semicolons, and keep the statement spacing enforced by oxlint. Give extraction failures a typed error code so callers can branch on them. Throw the source's `RitaglioError` subclass with a code from its `*_ERROR_CODES` list, and add a source-specific code only for a failure no other source can report. Read the network only through `runExtraction` in `src/internal/request.ts`, so deadlines, redirects, size limits and status codes behave the same in every source.
 
 Use the local TypeScript and testing skills under [.agents/skills](.agents/skills/AGENTS.md). Keep hooks, Changesets and package metadata aligned with the public API.

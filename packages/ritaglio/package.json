@@ -24,6 +24,13 @@
     "README.md"
   ],
   "exports": {
+    "./errors": {
+      "import": {
+        "@ritaglio/source": "./src/errors/index.ts",
+        "types": "./build/errors.d.mts",
+        "default": "./build/errors.mjs"
+      }
+    },
     "./x": {
       "import": {
         "@ritaglio/source": "./src/x/index.ts",

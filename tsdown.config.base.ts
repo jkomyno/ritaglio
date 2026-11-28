@@ -6,6 +6,7 @@ import type { UserConfig } from 'tsdown'
  */
 export const baseConfig = {
   entry: {
+    errors: 'src/errors/index.ts',
     reddit: 'src/reddit/index.ts',
     article: 'src/article/index.ts',
     x: 'src/x/index.ts',
@@ -29,7 +30,7 @@ export const baseConfig = {
 
   // Built-in validation tools
   attw: {
-    entrypoints: ['./x', './arxiv', './github', './huggingface', './article', './reddit'],
+    entrypoints: ['./errors', './x', './arxiv', './github', './huggingface', './article', './reddit'],
     enabled: true,
     level: 'error',
     profile: 'esm-only',

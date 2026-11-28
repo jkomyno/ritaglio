@@ -1,25 +1,6 @@
-import { fetchSameOrigin } from '../internal/request'
-import { readBoundedText } from '../internal/text'
+import { HuggingFaceError } from './error'
 import { asRecord } from '../internal/record'
-
-export type HuggingFaceErrorCode =
-  | 'invalid_url'
-  | 'unavailable'
-  | 'access_denied'
-  | 'rate_limited'
-  | 'invalid_document'
-  | 'upstream_failure'
-  | 'response_too_large'
-  | 'timeout'
-export class HuggingFaceError extends Error {
-  constructor(
-    public readonly code: HuggingFaceErrorCode,
-    message: string,
-  ) {
-    super(message)
-    this.name = 'HuggingFaceError'
-  }
-}
+import type { Session, Source } from '../internal/request'
 
 export interface ExtractHuggingFaceOptions {
   env?: { readonly HF_TOKEN?: string | undefined } | Readonly<Record<string, string | undefined>>
@@ -61,47 +42,24 @@ export function reference(input: string): { kind: RepoKind; id: string } {
   return { kind, id }
 }
 
-export function hubReader(options: ExtractHuggingFaceOptions, signal: AbortSignal) {
-  const headers = new Headers({ 'User-Agent': 'ritaglio' })
+export const HUGGING_FACE: Source = { name: 'Hugging Face', error: HuggingFaceError }
 
-  if (options.env?.HF_TOKEN) {
-    headers.set('Authorization', 'Bearer ' + options.env.HF_TOKEN)
+const MAX_BYTES = 12 * 1024 * 1024
+
+export function hubReader(
+  session: Session,
+  token: string | undefined,
+): (path: string, optional?: boolean) => Promise<string | undefined> {
+  const request = {
+    accept: '*/*',
+    maxBytes: MAX_BYTES,
+    headers: token ? { Authorization: 'Bearer ' + token } : undefined,
   }
 
-  return async (path: string, optional = false): Promise<string | undefined> => {
-    const response = await fetchSameOrigin(
-      'https://huggingface.co',
-      path,
-      options.fetch ?? fetch,
-      { headers, signal },
-      () => new HuggingFaceError('upstream_failure', 'Could not follow the repository redirect.'),
-    )
+  return async (path, optional = false) => {
+    const url = 'https://huggingface.co' + path
 
-    if (response.status === 404 && optional) {
-      return undefined
-    }
-
-    if (response.status === 404) {
-      throw new HuggingFaceError('unavailable', 'Repository or revision unavailable.')
-    }
-
-    if (response.status === 401 || response.status === 403) {
-      throw new HuggingFaceError('access_denied', 'Hugging Face denied access.')
-    }
-
-    if (response.status === 429) {
-      throw new HuggingFaceError('rate_limited', 'Hugging Face rate limited the request.')
-    }
-
-    if (!response.ok || !response.body) {
-      throw new HuggingFaceError('upstream_failure', 'Hugging Face returned HTTP ' + response.status)
-    }
-
-    return readBoundedText(
-      response.body,
-      12 * 1024 * 1024,
-      () => new HuggingFaceError('response_too_large', 'Hub document exceeds the size limit.'),
-    )
+    return optional ? (await session.readOptional(url, request))?.text : (await session.read(url, request)).text
   }
 }
 

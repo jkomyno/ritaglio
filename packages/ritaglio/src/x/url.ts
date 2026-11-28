@@ -1,4 +1,6 @@
-import { XToMarkdownError, type XPostReference } from './types'
+import { XError } from './error'
+
+import type { XPostReference } from './types'
 
 const ALLOWED_HOSTS = new Set(['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'])
 const HANDLE_PATTERN = /^[A-Za-z0-9_]{1,15}$/
@@ -62,6 +64,6 @@ export function parseXPostUrl(input: string): XPostReference {
   return reference
 }
 
-function invalidUrl(): XToMarkdownError {
-  return new XToMarkdownError('invalid_url', 'Provide a public X or Twitter post or article URL.')
+function invalidUrl(): XError {
+  return new XError('invalid_url', 'Provide a public X or Twitter post or article URL.')
 }

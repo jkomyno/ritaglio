@@ -1,26 +1,5 @@
-import { fetchSameOrigin } from '../internal/request'
-import { readBoundedText } from '../internal/text'
-
-export type GitHubErrorCode =
-  | 'invalid_url'
-  | 'repository_unavailable'
-  | 'empty_repository'
-  | 'rate_limited'
-  | 'unauthorized'
-  | 'invalid_document'
-  | 'response_too_large'
-  | 'upstream_failure'
-  | 'timeout'
-
-export class GitHubError extends Error {
-  constructor(
-    public readonly code: GitHubErrorCode,
-    message: string,
-  ) {
-    super(message)
-    this.name = 'GitHubError'
-  }
-}
+import { GitHubError } from './error'
+import type { ReadRequest, Session, Source } from '../internal/request'
 
 export interface ExtractGitHubOptions {
   env?: { readonly GH_TOKEN?: string | undefined } | Readonly<Record<string, string | undefined>>
@@ -52,58 +31,56 @@ export function repositoryFromUrl(input: string): string {
   return name
 }
 
-export function apiClient(options: ExtractGitHubOptions, signal: AbortSignal) {
-  return async (
-    path: string,
-    accept: string,
-    resource: 'repository' | 'commit' | 'readme',
-  ): Promise<string | undefined> => {
-    const headers = new Headers({ Accept: accept, 'User-Agent': 'ritaglio', 'X-GitHub-Api-Version': '2022-11-28' })
+export const GITHUB: Source = { name: 'GitHub', error: GitHubError }
 
-    if (options.env?.GH_TOKEN) {
-      headers.set('Authorization', 'Bearer ' + options.env.GH_TOKEN)
-    }
+const MAX_BYTES = 8 * 1024 * 1024
 
-    const response = await fetchSameOrigin(
-      'https://api.github.com',
-      path,
-      options.fetch ?? fetch,
-      { headers, signal },
-      () => new GitHubError('upstream_failure', 'Could not follow the repository redirect.'),
-    )
+type Resource = 'repository' | 'commit' | 'readme'
 
-    if (resource === 'readme' && response.status === 404) {
-      return undefined
-    }
+export function apiClient(
+  session: Session,
+  token: string | undefined,
+): (path: string, accept: string, resource: Resource) => Promise<string | undefined> {
+  const headers: Record<string, string> = { 'X-GitHub-Api-Version': '2022-11-28' }
 
-    if (response.status === 404) {
-      throw new GitHubError('repository_unavailable', 'The public repository or its default branch is unavailable.')
-    }
-
-    if (resource === 'commit' && response.status === 409) {
-      throw new GitHubError('empty_repository', 'The repository has no commits.')
-    }
-
-    if (
-      response.status === 429 ||
-      (response.status === 403 &&
-        (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after')))
-    ) {
-      throw new GitHubError('rate_limited', 'GitHub rate limited the request.')
-    }
-
-    if (response.status === 401 || response.status === 403) {
-      throw new GitHubError('unauthorized', 'GitHub denied access.')
-    }
-
-    if (!response.ok || !response.body) {
-      throw new GitHubError('upstream_failure', 'GitHub returned HTTP ' + response.status)
-    }
-
-    return readBoundedText(
-      response.body,
-      8 * 1024 * 1024,
-      () => new GitHubError('response_too_large', 'GitHub response exceeds the document size limit.'),
-    )
+  if (token) {
+    headers.Authorization = 'Bearer ' + token
   }
+
+  return async (path, accept, resource) => {
+    const url = 'https://api.github.com' + path
+    const request: ReadRequest = {
+      accept,
+      headers,
+      maxBytes: MAX_BYTES,
+      reject: (response) => reject(response, resource),
+    }
+
+    if (resource === 'readme') {
+      return (await session.readOptional(url, request))?.text
+    }
+
+    return (await session.read(url, request)).text
+  }
+}
+
+function reject(response: Response, resource: Resource): GitHubError | undefined {
+  const { status } = response
+
+  if (status === 404) {
+    return new GitHubError('unavailable', 'The public repository or its default branch is unavailable.', { status })
+  }
+
+  if (resource === 'commit' && status === 409) {
+    return new GitHubError('empty_repository', 'The repository has no commits.', { status })
+  }
+
+  if (
+    status === 403 &&
+    (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after'))
+  ) {
+    return new GitHubError('rate_limited', 'GitHub rate limited the request.', { status })
+  }
+
+  return undefined
 }

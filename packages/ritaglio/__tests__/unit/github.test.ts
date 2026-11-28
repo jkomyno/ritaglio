@@ -105,7 +105,7 @@ test('refuses a private repository visible to the caller token', async () => {
     },
   })
 
-  expect(await result.catch((error: unknown) => error)).toMatchObject({ code: 'repository_unavailable' })
+  expect(await result.catch((error: unknown) => error)).toMatchObject({ code: 'unavailable' })
   expect(urls).toEqual([api])
 })
 
@@ -119,8 +119,8 @@ test.each([
 })
 
 test.each([
-  [404, {}, 'repository_unavailable'],
-  [401, {}, 'unauthorized'],
+  [404, {}, 'unavailable'],
+  [401, {}, 'access_denied'],
   [403, { 'x-ratelimit-remaining': '0' }, 'rate_limited'],
   [429, {}, 'rate_limited'],
   [500, {}, 'upstream_failure'],

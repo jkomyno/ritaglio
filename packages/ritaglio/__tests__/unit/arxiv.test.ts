@@ -102,7 +102,7 @@ test('rejects a response for another revision', async () => {
   expect(result).toMatchObject({ code: 'invalid_document' })
 })
 test.each([
-  [404, 'paper_unavailable'],
+  [404, 'unavailable'],
   [429, 'rate_limited'],
   [503, 'upstream_failure'],
 ] as const)('reports HTTP %i', async (status, code) => {

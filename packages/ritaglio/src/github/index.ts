@@ -1,9 +1,12 @@
 import { asRecord } from '../internal/record'
-import { apiClient, GitHubError, repositoryFromUrl, repositoryName, type ExtractGitHubOptions } from './api'
+import { apiClient, GITHUB, repositoryFromUrl, repositoryName, type ExtractGitHubOptions } from './api'
+import { GitHubError } from './error'
+import { runExtraction } from '../internal/request'
 import { readReadme, type GitHubReadme } from './readme'
 import { escapeMarkdown } from '../internal/markdown'
 
-export { GitHubError, type ExtractGitHubOptions, type GitHubErrorCode } from './api'
+export type { ExtractGitHubOptions } from './api'
+export { GitHubError, GITHUB_ERROR_CODES, type GitHubErrorCode } from './error'
 export type { GitHubReadme } from './readme'
 
 export interface GitHubExtraction {
@@ -23,7 +26,7 @@ function metadata(text?: string) {
   const value = asRecord(JSON.parse(text ?? 'null'))
 
   if (value?.private === true || value?.visibility === 'internal') {
-    throw new GitHubError('repository_unavailable', 'Expected a public repository.')
+    throw new GitHubError('unavailable', 'Expected a public repository.')
   }
 
   if (
@@ -50,15 +53,17 @@ function metadata(text?: string) {
   }
 }
 
+/**
+ * Extracts a public GitHub repository's metadata and its README at the default branch's current commit.
+ *
+ * @throws {GitHubError} With a code from `GITHUB_ERROR_CODES`: `invalid_url` before any request, `empty_repository`
+ * for a repository without commits, or a shared transport code.
+ */
 export async function extractGitHub(input: string, options: ExtractGitHubOptions = {}): Promise<GitHubExtraction> {
   const requested = repositoryFromUrl(input)
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? 20_000)
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
 
-  signal.throwIfAborted()
-  const get = apiClient(options, signal)
-
-  try {
+  return runExtraction(GITHUB, options, async (session) => {
+    const get = apiClient(session, options.env?.GH_TOKEN)
     const repo = metadata(await get('/repos/' + requested, 'application/vnd.github+json', 'repository'))
     const base = '/repos/' + repo.repository
     const commit = (
@@ -77,23 +82,5 @@ export async function extractGitHub(input: string, options: ExtractGitHubOptions
         .join('\n\n') + '\n'
 
     return { ...repo, commit, readme, markdown, links: readme?.links ?? [] }
-  } catch (error) {
-    if (options.signal?.aborted) {
-      throw options.signal.reason
-    }
-
-    if (timeout.aborted) {
-      throw new GitHubError('timeout', 'GitHub exceeded the request deadline.')
-    }
-
-    if (error instanceof GitHubError) {
-      throw error
-    }
-
-    if (error instanceof SyntaxError) {
-      throw new GitHubError('invalid_document', 'Invalid GitHub repository response.')
-    }
-
-    throw new GitHubError('upstream_failure', 'Could not read the GitHub repository.')
-  }
+  })
 }

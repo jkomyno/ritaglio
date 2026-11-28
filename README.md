@@ -17,9 +17,9 @@ The result includes `authors` in publisher order and optional `publishedAt`, `la
 
 The default `feed: 'auto'` tries an advertised RSS or Atom feed when the extracted body is shorter than 320 Markdown characters. Use `feed: 'prefer'` to check the feed first after discovery, or `feed: 'off'` for page-only extraction. The entry URL must match the requested, redirected, or canonical article URL. RSS full content and embedded Atom HTML/XHTML are eligible. A summary-only entry falls back to the page. The result reports `source` (`'page'` or `'feed'`) and the discovered `feedUrl` when present.
 
-Options include an injectable `fetch`, an `AbortSignal`, and a total `timeoutMs` (default 20000). Each downloaded document has an 8 MiB limit. Failures throw an `ArticleError` with a machine-readable `code`. An HTTP 403 produces `upstream_failure` with the status in its message. A successful PDF response produces `invalid_document`.
+Options include an injectable `fetch`, an `AbortSignal`, and a total `timeoutMs` (default 20000). Each downloaded document has an 8 MiB limit. Failures throw an `ArticleError` with a [shared error code](#requests-and-errors). An HTTP 403 produces `access_denied` with `status: 403`. A successful PDF response produces `invalid_document`.
 
-To identify your server-side fetcher to a publisher, pass a `fetch` function that preserves the request headers and abort signal.
+To identify your own server-side fetcher to a publisher, pass a `fetch` function that replaces the default `User-Agent` and preserves the other request headers and the abort signal.
 
 ```ts
 const article = await extractArticle(url, {
@@ -31,7 +31,7 @@ const article = await extractArticle(url, {
 })
 ```
 
-For a server-side compatibility check, the macOS user agent for [Brave 1.100.59](https://github.com/brave/brave-browser/releases/tag/v1.100.59) was `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36`. On November 28, 2026, it produced the same Markdown as the default fetcher on [Manning’s book page](https://www.manning.com/books/knowledge-graphs-and-llms-in-action). Both requests to [ACM’s ePDF](https://dl.acm.org/doi/epdf/10.1145/3808346) received an HTTP 403 HTML challenge, which Ritaglio reported as `upstream_failure`.
+For a server-side compatibility check, the macOS user agent for [Brave 1.100.59](https://github.com/brave/brave-browser/releases/tag/v1.100.59) was `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36`. On November 28, 2026, it produced the same Markdown as the default fetcher on [Manning’s book page](https://www.manning.com/books/knowledge-graphs-and-llms-in-action). Both requests to [ACM’s ePDF](https://dl.acm.org/doi/epdf/10.1145/3808346) received an HTTP 403 HTML challenge, which Ritaglio reports as `access_denied`.
 
 ## Reddit posts
 
@@ -60,7 +60,7 @@ console.log(posts.map((post) => post.canonicalUrl))
 
 Pass the root post's URL to retrieve a thread. Ritaglio follows parent links through posts with the same author ID. Each post appears once, with its own source link. Each result in `posts` includes normalized blocks, media URLs, and any warnings about unsupported content. For X articles, use the URL of the post that published the article. A standalone article ID can differ from its publishing post ID.
 
-`thread` is `'returned'` when the provider supplied a thread list, or `'unavailable'` when only the focal post could be established. FxEmbed can return a partial list. Use `{ mode: 'post' }` to fetch only the linked post and receive `'not_requested'`. The library also accepts an `AbortSignal`, a request timeout in milliseconds (`timeoutMs`, default 5000), and an injectable `fetch`. Failures throw `XToMarkdownError` with a machine-readable `code`. [Provider behavior and reproducible query](docs/x-provider.md)
+`thread` is `'returned'` when the provider supplied a thread list, or `'unavailable'` when only the focal post could be established. FxEmbed can return a partial list. Use `{ mode: 'post' }` to fetch only the linked post and receive `'not_requested'`. The library also accepts an `AbortSignal`, a total `timeoutMs` (default 20000), and an injectable `fetch`. Failures throw `XError` with a [shared error code](#requests-and-errors), or `unsupported_content` for a post with nothing to render. [Provider behavior and reproducible query](docs/x-provider.md)
 
 ## arXiv papers
 
@@ -85,7 +85,7 @@ When arXiv offers HTML, the adapter uses `htmlparser2` to extract the article. M
 
 Use a math-aware Markdown reader for the whole paper. For a single equation, pass `formula.markdownTex` to `katex.renderToString` with `{ displayMode: formula.display }`. Ritaglio keeps the original author notation in `formula.tex`. For paper-defined commands such as `\lfp`, it reads the operator’s letters, style, and scripts from arXiv’s presentation MathML. If it cannot convert a presentation and the source uses unsupported commands, Markdown links to the original equation and `markdownTex` is absent. KaTeX runs only in Ritaglio’s tests.
 
-When arXiv offers only PDF, or its advertised HTML returns 404 or 410, `format` is `'abstract'`. The adapter returns abstract Markdown and a `pdfUrl` for a backend PDF processor. Abstract-only Markdown keeps unrecognized TeX commands in code spans. Requests only retrieve HTML. Network failures, rate limits, and malformed paper pages throw `ArxivError` with a `code`. Options include `fetch`, `signal`, and a total `timeoutMs` (default 20000).
+When arXiv offers only PDF, or its advertised HTML returns 404 or 410, `format` is `'abstract'`. The adapter returns abstract Markdown and a `pdfUrl` for a backend PDF processor. Abstract-only Markdown keeps unrecognized TeX commands in code spans. Requests only retrieve HTML. Network failures, rate limits, and malformed paper pages throw `ArxivError` with a [shared error code](#requests-and-errors). Options include `fetch`, `signal`, and a total `timeoutMs` (default 20000).
 
 ## GitHub repositories
 
@@ -141,7 +141,43 @@ A GGUF variant's `quantization` preserves the label found in its filename. Its o
 
 Use `isSafetensorsDtype(value)` or `isGgufFileEncoding(value)` to narrow an unknown value to its TypeScript literal union. The same subpath exports `safetensorsDtypeSchema` and `ggufFileEncodingSchema` as plain JSON Schema enums. If your application already uses Zod, `z.enum(safetensorsDtypeSchema.enum)` creates a typed validator. Ritaglio performs extraction using its own type guards.
 
-Requests are anonymous unless the caller supplies `env.HF_TOKEN`. For a public gated repository, metadata remains available when access to individual files is restricted. The adapter accepts `fetch`, `signal`, and `timeoutMs` (default 20000). Errors expose a `HuggingFaceError.code`.
+Requests are anonymous unless the caller supplies `env.HF_TOKEN`. For a public gated repository, metadata remains available when access to individual files is restricted. The adapter accepts `fetch`, `signal`, and `timeoutMs` (default 20000). Failures throw `HuggingFaceError` with a [shared error code](#requests-and-errors).
+
+## Requests and errors
+
+Every source reads with the same rules. Requests send the `User-Agent` `ritaglio (+https://github.com/jkomyno/ritaglio)`, omit ambient credentials, and share one `timeoutMs` deadline for the whole extraction (default 20000). Sources that send a token follow redirects only within the provider's origin. Each source caps the size of a downloaded document and stops reading when a response exceeds it.
+
+Failures throw a subclass of `RitaglioError` from `ritaglio/errors`: `ArticleError`, `ArxivError`, `GitHubError`, `HuggingFaceError`, `RedditError`, or `XError`. Each error carries a `code`, the `moduleName` of the subpath that threw it, and the upstream HTTP `status` when a response caused the failure. Aborting through `signal` rethrows the signal's reason instead.
+
+| Code                  | Meaning                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| `invalid_url`         | The source does not accept this URL. Thrown before any request.                                       |
+| `unavailable`         | The document does not exist, was removed, or is not public. X also reports HTTP 401 and 403 this way. |
+| `access_denied`       | The provider refused the request with HTTP 401 or 403.                                                |
+| `rate_limited`        | The provider asked the caller to slow down.                                                           |
+| `timeout`             | The extraction exceeded `timeoutMs`.                                                                  |
+| `response_too_large`  | A response exceeded the source's size limit.                                                          |
+| `invalid_document`    | A successful response was not the expected document, or it contained malformed JSON.                  |
+| `upstream_failure`    | Any other HTTP failure, a redirect to another origin, or a network error.                             |
+| `empty_repository`    | GitHub only. The repository has no commits.                                                           |
+| `unsupported_content` | X only. The post has no content Ritaglio can render.                                                  |
+
+Each subpath exports its closed list (`ARTICLE_ERROR_CODES`, `ARXIV_ERROR_CODES`, `GITHUB_ERROR_CODES`, `HUGGINGFACE_ERROR_CODES`, `REDDIT_ERROR_CODES`, `X_ERROR_CODES`), and `EXTRACTION_ERROR_CODES` lists the codes every source shares. `isRitaglioError` checks the shape rather than the class, so it also recognizes an error from a duplicate copy of the package.
+
+```ts
+import { isRitaglioError } from 'ritaglio/errors'
+import { extractGitHub } from 'ritaglio/github'
+
+try {
+  await extractGitHub('https://github.com/jkomyno/ritaglio')
+} catch (error) {
+  if (isRitaglioError(error) && error.code === 'rate_limited') {
+    // Retry later.
+  }
+
+  throw error
+}
+```
 
 ## Run locally
 

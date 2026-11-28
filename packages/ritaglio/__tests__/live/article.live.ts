@@ -255,8 +255,8 @@ test('handles the ACM ePDF according to the publisher response', async () => {
 
   if ([401, 403].includes(response.status)) {
     expect(await extraction.catch((error: unknown) => error)).toMatchObject({
-      code: 'upstream_failure',
-      message: 'The publisher returned HTTP ' + response.status,
+      code: 'access_denied',
+      status: response.status,
     })
     return
   }

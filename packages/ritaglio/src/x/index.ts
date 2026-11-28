@@ -1,22 +1,19 @@
-import { fetchFxEmbedJson, type FxEmbedFetch } from './fetch'
+import { XError } from './error'
 import { serializeXContent } from './markdown'
 import { asRecord } from '../internal/record'
+import { runExtraction, type ReadRequest, type Source } from '../internal/request'
 import { normalizeStatus } from './normalize'
 import { selfReplies } from './thread'
 import { parseXPostUrl } from './url'
-import { XToMarkdownError, type XContentDocument } from './types'
+
+import type { XContentDocument } from './types'
 
 export { parseXPostUrl } from './url'
-export {
-  XToMarkdownError,
-  type XToMarkdownErrorCode,
-  type XContentDocument,
-  type XPostReference,
-  type XContentMedia,
-} from './types'
+export { XError, X_ERROR_CODES, type XErrorCode } from './error'
+export type { XContentDocument, XPostReference, XContentMedia } from './types'
 
 export interface ExtractXOptions {
-  fetch?: FxEmbedFetch
+  fetch?: (url: string, init?: RequestInit) => Promise<Response>
   signal?: AbortSignal
   mode?: 'thread' | 'post'
   timeoutMs?: number
@@ -28,41 +25,60 @@ export interface XExtraction {
   markdown: string
 }
 
+const FXEMBED: Source = { name: 'FxEmbed', error: XError }
+const UNAVAILABLE = new Set([401, 403, 404, 410])
+const POST: ReadRequest = {
+  accept: 'application/json',
+  contentTypes: ['application/json'],
+  maxBytes: 2 * 1024 * 1024,
+  // FxEmbed answers 401 and 403 for protected or suspended accounts: the post is not public.
+  reject: ({ status }) =>
+    UNAVAILABLE.has(status) ? new XError('unavailable', 'The public post is unavailable.', { status }) : undefined,
+}
+
+/**
+ * Extracts a public X post, article, or same-author thread as Markdown.
+ *
+ * @throws {XError} With a code from `X_ERROR_CODES`: `invalid_url` before any request, `unavailable` for a deleted
+ * or protected post, `unsupported_content` for a post without renderable content, or a shared transport code.
+ */
 export async function extractX(url: string, options: ExtractXOptions = {}): Promise<XExtraction> {
   const reference = parseXPostUrl(url)
-  const signal = options.signal ?? new AbortController().signal
-
-  signal.throwIfAborted()
   const route = options.mode === 'post' ? 'status' : 'thread'
-  const body = asRecord(await fetchFxEmbedJson(`https://api.fxtwitter.com/2/${route}/${reference.id}`, signal, options))
 
-  if ([401, 403, 404, 410].some((code) => body?.code === code)) {
-    throw new XToMarkdownError('content_unavailable', 'The public post is unavailable.')
-  }
+  return runExtraction(FXEMBED, options, async (session) => {
+    const { text } = await session.read(`https://api.fxtwitter.com/2/${route}/${reference.id}`, POST)
+    const body = asRecord(JSON.parse(text))
+    const code = typeof body?.code === 'number' ? body.code : undefined
 
-  if (body?.code === 429) {
-    throw new XToMarkdownError('upstream_rate_limited', 'FxEmbed is temporarily rate limited.')
-  }
-
-  const status = asRecord(body?.status)
-
-  if (body?.code !== 200 || !status || status.id !== reference.id) {
-    throw new XToMarkdownError('upstream_unavailable', 'FxEmbed returned an incompatible post.')
-  }
-
-  const posts = [normalizeStatus(status, reference)]
-  const thread =
-    route === 'status'
-      ? 'not_requested'
-      : Array.isArray(body.thread) && typeof asRecord(status.author)?.id === 'string'
-        ? 'returned'
-        : 'unavailable'
-
-  if (thread === 'returned') {
-    for (const reply of selfReplies(status, body.thread)) {
-      posts.push(normalizeStatus(reply.status, { id: reply.id, canonicalUrl: 'https://x.com/i/status/' + reply.id }))
+    if (code !== undefined && UNAVAILABLE.has(code)) {
+      throw new XError('unavailable', 'The public post is unavailable.', { status: code })
     }
-  }
 
-  return { posts, thread, markdown: posts.map(serializeXContent).join('\n---\n\n') }
+    if (code === 429) {
+      throw new XError('rate_limited', 'FxEmbed is temporarily rate limited.', { status: code })
+    }
+
+    const status = asRecord(body?.status)
+
+    if (!body || code !== 200 || !status || status.id !== reference.id) {
+      throw new XError('invalid_document', 'FxEmbed returned an incompatible post.')
+    }
+
+    const posts = [normalizeStatus(status, reference)]
+    const thread =
+      route === 'status'
+        ? 'not_requested'
+        : Array.isArray(body.thread) && typeof asRecord(status.author)?.id === 'string'
+          ? 'returned'
+          : 'unavailable'
+
+    if (thread === 'returned') {
+      for (const reply of selfReplies(status, body.thread)) {
+        posts.push(normalizeStatus(reply.status, { id: reply.id, canonicalUrl: 'https://x.com/i/status/' + reply.id }))
+      }
+    }
+
+    return { posts, thread, markdown: posts.map(serializeXContent).join('\n---\n\n') }
+  })
 }
