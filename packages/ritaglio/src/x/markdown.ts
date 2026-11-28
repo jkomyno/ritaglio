@@ -217,7 +217,7 @@ function openWrapper(wrapper: string): string {
   }
 
   if (wrapper === 'italic') {
-    return '_'
+    return '*'
   }
 
   return '['
@@ -229,7 +229,7 @@ function closeWrapper(wrapper: string): string {
   }
 
   if (wrapper === 'italic') {
-    return '_'
+    return '*'
   }
 
   return `](${formatDestination(wrapper.slice('link:'.length))})`

@@ -38,5 +38,8 @@
     "clean": "rimraf build .turbo",
     "typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.json",
     "check:exports": "attw --pack . --profile esm-only"
+  },
+  "devDependencies": {
+    "md4x": "0.0.30"
   }
 }
