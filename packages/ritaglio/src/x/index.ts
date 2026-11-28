@@ -1,5 +1,6 @@
 import { XError } from './error'
 import { serializeXContent } from './markdown'
+import { parseJson } from '../internal/json'
 import { asRecord } from '../internal/record'
 import { runExtraction, type ReadRequest, type Source } from '../internal/request'
 import { normalizeStatus } from './normalize'
@@ -26,6 +27,8 @@ export interface XExtraction {
 }
 
 const FXEMBED: Source = { name: 'FxEmbed', error: XError }
+// Article entities are keyed by their entity IDs.
+const FXEMBED_JSON = { maps: new Set(['entityMap']) }
 const UNAVAILABLE = new Set([401, 403, 404, 410])
 const POST: ReadRequest = {
   accept: 'application/json',
@@ -48,7 +51,7 @@ export async function extractX(url: string, options: ExtractXOptions = {}): Prom
 
   return runExtraction(FXEMBED, options, async (session) => {
     const { text } = await session.read(`https://api.fxtwitter.com/2/${route}/${reference.id}`, POST)
-    const body = asRecord(JSON.parse(text))
+    const body = asRecord(parseJson(text, FXEMBED_JSON))
     const code = typeof body?.code === 'number' ? body.code : undefined
 
     if (code !== undefined && UNAVAILABLE.has(code)) {

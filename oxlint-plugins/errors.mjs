@@ -41,4 +41,39 @@ const noBareError = {
   },
 }
 
-export default { meta: { name: 'ritaglio' }, rules: { 'no-bare-error': noBareError } }
+/** @type {Parameters<import('oxlint/plugins-dev').RuleTester['run']>[1]} */
+const noRawJsonParse = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'Provider JSON is parsed through src/internal/json.ts, so its keys arrive in camelCase.',
+    },
+    schema: [],
+    messages: {
+      raw: 'Parse JSON with parseJson from src/internal/json.ts so its keys are camelCase.',
+    },
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const callee = node.callee
+
+        if (
+          callee?.type === 'MemberExpression' &&
+          !callee.computed &&
+          callee.object?.type === 'Identifier' &&
+          callee.object.name === 'JSON' &&
+          callee.property?.type === 'Identifier' &&
+          callee.property.name === 'parse'
+        ) {
+          context.report({ node, messageId: 'raw' })
+        }
+      },
+    }
+  },
+}
+
+export default {
+  meta: { name: 'ritaglio' },
+  rules: { 'no-bare-error': noBareError, 'no-raw-json-parse': noRawJsonParse },
+}

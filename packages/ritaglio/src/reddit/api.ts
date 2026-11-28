@@ -1,4 +1,5 @@
 import { RedditError } from './error'
+import { parseJson } from '../internal/json'
 import { asRecord } from '../internal/record'
 import type { Session } from '../internal/request'
 
@@ -59,7 +60,7 @@ export async function readPost(
     maxBytes: MAX_BYTES,
     headers: credential ? { Authorization: 'Bearer ' + credential } : undefined,
   })
-  const document = asRecord(JSON.parse(text))
+  const document = asRecord(parseJson(text))
   const entries = archive ? document?.data : document?.kind === 'Listing' && asRecord(document.data)?.children
 
   if (!Array.isArray(entries)) {
@@ -77,7 +78,7 @@ export async function readPost(
     if (post && post.id === id) {
       const { _meta: archiveMetadata } = post
 
-      if (archive && asRecord(archiveMetadata)?.was_deleted_later === true) {
+      if (archive && asRecord(archiveMetadata)?.wasDeletedLater === true) {
         throw new RedditError('unavailable', 'The archived post was subsequently deleted.')
       }
 

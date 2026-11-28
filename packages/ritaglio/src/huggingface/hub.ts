@@ -1,4 +1,5 @@
 import { HuggingFaceError } from './error'
+import { parseForeignJson, parseJson, type CamelCaseOptions } from '../internal/json'
 import { asRecord } from '../internal/record'
 import type { Session, Source } from '../internal/request'
 
@@ -63,12 +64,19 @@ export function hubReader(
   }
 }
 
-export function jsonObject(text: string | undefined): Record<string, unknown> | undefined {
+// Safetensors parameter counts are keyed by dtype label. The card is the author's front matter, returned verbatim.
+const HUB_JSON: CamelCaseOptions = { maps: new Set(['parameters']), documents: new Set(['cardData']) }
+
+/** Dataset configurations and splits are keyed by their names. */
+export const CARD_JSON: CamelCaseOptions = { maps: new Set(['dataFiles', 'splits']) }
+
+/** Parses a Hub API response with camelCase keys. A `foreign` document, such as `config.json`, keeps its keys. */
+export function jsonObject(text: string | undefined, foreign = false): Record<string, unknown> | undefined {
   if (text === undefined) {
     return undefined
   }
 
-  const record = asRecord(JSON.parse(text))
+  const record = asRecord(foreign ? parseForeignJson(text) : parseJson(text, HUB_JSON))
 
   if (!record) {
     throw new HuggingFaceError('invalid_document', 'Expected a JSON object from Hugging Face.')

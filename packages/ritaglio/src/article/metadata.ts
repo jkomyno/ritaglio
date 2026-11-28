@@ -1,5 +1,6 @@
 import { DomUtils } from 'htmlparser2'
 import { webUrl } from '../internal/url'
+import { parseJson } from '../internal/json'
 import { asRecord } from '../internal/record'
 import type { Element } from './document'
 
@@ -37,7 +38,7 @@ function records(scripts: Element[]): Record<string, unknown>[] {
 
   for (const script of scripts) {
     try {
-      add(JSON.parse(DomUtils.textContent(script)))
+      add(parseJson(DomUtils.textContent(script)))
     } catch {
       // Independent JSON-LD scripts may contain malformed publisher data.
     }

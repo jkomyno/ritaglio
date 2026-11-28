@@ -1,7 +1,16 @@
 import { escapeMarkdown, formatDestination } from '../internal/markdown'
 import { asRecord } from '../internal/record'
 import { HuggingFaceError } from './error'
-import { HUGGING_FACE, reference, hubReader, jsonObject, validId, type ExtractHuggingFaceOptions } from './hub'
+import {
+  CARD_JSON,
+  HUGGING_FACE,
+  reference,
+  hubReader,
+  jsonObject,
+  validId,
+  type ExtractHuggingFaceOptions,
+} from './hub'
+import { camelCaseKeys } from '../internal/json'
 import { runExtraction } from '../internal/request'
 import {
   datasetMetadata,
@@ -164,6 +173,7 @@ export async function extractHuggingFace(
     const revisionBytes = nonnegativeInteger(jsonObject(size)?.size)
     const tags = strings(info.tags)
     const cardData = asRecord(info.cardData) ?? {}
+    const cardFields = asRecord(camelCaseKeys(cardData, CARD_JSON)) ?? {}
     const card =
       cardText === undefined
         ? undefined
@@ -175,11 +185,11 @@ export async function extractHuggingFace(
       kind === 'model'
         ? {
             kind,
-            model: modelMetadata(info, cardData, tags, jsonObject(config), canonicalUrl + '/blob/' + commit),
+            model: modelMetadata(info, cardFields, tags, jsonObject(config, true), canonicalUrl + '/blob/' + commit),
           }
-        : { kind, dataset: datasetMetadata(cardData, tags) }
-    const languages = strings(cardData.language)
-    const licenses = strings(cardData.license)
+        : { kind, dataset: datasetMetadata(cardFields, tags) }
+    const languages = strings(cardFields.language)
+    const licenses = strings(cardFields.license)
     const details = [
       ...summary(data),
       ...languages.map((s) => 'Language: ' + escapeMarkdown(s)),

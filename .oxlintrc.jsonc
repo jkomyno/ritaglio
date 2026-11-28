@@ -141,7 +141,11 @@
     "valid-typeof": "error",
   },
   "overrides": [
-    { "files": ["**/src/**/*.ts"], "rules": { "ritaglio/no-bare-error": "error" } },
+    {
+      "files": ["**/src/**/*.ts"],
+      "rules": { "ritaglio/no-bare-error": "error", "ritaglio/no-raw-json-parse": "error" },
+    },
+    { "files": ["**/src/internal/json.ts"], "rules": { "ritaglio/no-raw-json-parse": "off" } },
     {
       "files": ["**/__tests__/**/*.ts"],
       "env": { "vitest": true },

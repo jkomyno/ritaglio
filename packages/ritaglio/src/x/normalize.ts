@@ -59,7 +59,7 @@ export function normalizeStatus(tweet: Record<string, unknown>, reference: XPost
   const warnings: XContentWarning[] = []
   const article = asRecord(tweet.article)
   const isArticle = Boolean(article && asRecord(article.content))
-  const isNote = tweet.is_note_tweet === true
+  const isNote = tweet.isNoteTweet === true
   const blocks: XContentBlock[] = []
   const media: XContentMedia[] = []
 
@@ -77,7 +77,7 @@ export function normalizeStatus(tweet: Record<string, unknown>, reference: XPost
   }
 
   const title = isArticle ? nonEmptyString(article?.title) : undefined
-  const publishedAt = nonEmptyString(isArticle ? article?.created_at : tweet.created_at)
+  const publishedAt = nonEmptyString(isArticle ? article?.createdAt : tweet.createdAt)
   const document: XContentDocument = {
     schemaVersion: 1,
     id: reference.id,
@@ -116,8 +116,8 @@ function normalizeArticle(
   const content = asRecord(article.content)
   const rawBlocks = Array.isArray(content?.blocks) ? content.blocks : []
   const entityMap = normalizeEntityMap(content?.entityMap)
-  const mediaById = indexArticleMedia(article.media_entities, warnings)
-  const cover = asRecord(article.cover_media)
+  const mediaById = indexArticleMedia(article.mediaEntities, warnings)
+  const cover = asRecord(article.coverMedia)
 
   if (cover) {
     const image = normalizeArticleMedia(cover, warnings)
@@ -211,8 +211,8 @@ function normalizeArticle(
 }
 
 function normalizePost(tweet: Record<string, unknown>, blocks: XContentBlock[], warnings: XContentWarning[]): void {
-  const rawText = asRecord(tweet.raw_text)
-  const raw = stringValue(rawText?.text) ?? stringValue(tweet.raw_text)
+  const rawText = asRecord(tweet.rawText)
+  const raw = stringValue(rawText?.text) ?? stringValue(tweet.rawText)
   const formatted = nonEmptyString(tweet.text)
   const hasRichText = arrayOfRecords(rawText?.facets).some((facet) => facet.type === 'bold' || facet.type === 'italic')
   // FxEmbed expands links and removes attachment placeholders in its plain text.
@@ -347,7 +347,7 @@ function normalizeFacets(text: string, rawFacets: unknown, warnings: XContentWar
     const candidates = [
       facet.replacement,
       typeof facet.original === 'string' ? facet.original : undefined,
-      original?.expanded_url,
+      original?.expandedUrl,
       original?.url,
     ]
     const url = candidates.map((candidate) => safeHttpsUrl(candidate)).find(Boolean)
@@ -408,7 +408,7 @@ function indexArticleMedia(rawMedia: unknown, warnings: XContentWarning[]): Map<
       continue
     }
 
-    for (const rawKey of [item.id, item.media_id, item.media_key]) {
+    for (const rawKey of [item.id, item.mediaId, item.mediaKey]) {
       const key = stringValue(rawKey)
 
       if (key) {
@@ -421,11 +421,11 @@ function indexArticleMedia(rawMedia: unknown, warnings: XContentWarning[]): Map<
 }
 
 function normalizeArticleMedia(item: Record<string, unknown>, warnings: XContentWarning[]): XContentMedia | null {
-  const info = asRecord(item.media_info)
+  const info = asRecord(item.mediaInfo)
   const typeName = stringValue(info?.__typename)?.toLowerCase() ?? ''
 
   if (typeName.includes('image')) {
-    const url = safeHttpsUrl(info?.original_img_url, 'unsafe_media_dropped', warnings)
+    const url = safeHttpsUrl(info?.originalImgUrl, 'unsafe_media_dropped', warnings)
 
     if (!url) {
       return null
@@ -442,14 +442,14 @@ function normalizeArticleMedia(item: Record<string, unknown>, warnings: XContent
   }
 
   if (typeName.includes('video') || typeName.includes('gif')) {
-    const videoInfo = asRecord(info?.video_info)
+    const videoInfo = asRecord(info?.videoInfo)
     const currentVariants = arrayOfRecords(videoInfo?.variants)
     const variants = (currentVariants.length > 0 ? currentVariants : arrayOfRecords(info?.variants))
-      .filter((variant) => stringValue(variant.content_type) === 'video/mp4')
+      .filter((variant) => stringValue(variant.contentType) === 'video/mp4')
       .toSorted(
         (a, b) =>
-          (numberValue(b.bitrate) ?? numberValue(b.bit_rate) ?? 0) -
-          (numberValue(a.bitrate) ?? numberValue(a.bit_rate) ?? 0),
+          (numberValue(b.bitrate) ?? numberValue(b.bitRate) ?? 0) -
+          (numberValue(a.bitrate) ?? numberValue(a.bitRate) ?? 0),
       )
     const url = variants.map((variant) => safeHttpsUrl(variant.url, 'unsafe_media_dropped', warnings)).find(Boolean)
 
@@ -457,12 +457,8 @@ function normalizeArticleMedia(item: Record<string, unknown>, warnings: XContent
       return null
     }
 
-    const preview = asRecord(info?.preview_image)
-    const posterUrl = safeHttpsUrl(
-      info?.original_img_url ?? preview?.original_img_url,
-      'unsafe_media_dropped',
-      warnings,
-    )
+    const preview = asRecord(info?.previewImage)
+    const posterUrl = safeHttpsUrl(info?.originalImgUrl ?? preview?.originalImgUrl, 'unsafe_media_dropped', warnings)
     const video: XContentMedia = { type: 'video', url }
 
     if (posterUrl) {
@@ -498,7 +494,7 @@ function normalizeLooseMedia(item: Record<string, unknown>, warnings: XContentWa
   }
 
   const posterUrl =
-    type === 'video' ? safeHttpsUrl(item.thumbnail_url ?? item.poster_url, 'unsafe_media_dropped', warnings) : undefined
+    type === 'video' ? safeHttpsUrl(item.thumbnailUrl ?? item.posterUrl, 'unsafe_media_dropped', warnings) : undefined
   const normalized: XContentMedia = { type, url }
 
   if (posterUrl) {
@@ -548,9 +544,9 @@ function normalizeQuote(rawQuote: unknown, warnings: XContentWarning[]): XConten
 
 function normalizeAuthor(rawAuthor: unknown, fallbackHandle?: string): XContentAuthor {
   const author = asRecord(rawAuthor)
-  const handle = nonEmptyString(author?.screen_name) ?? fallbackHandle ?? 'unknown'
+  const handle = nonEmptyString(author?.screenName) ?? fallbackHandle ?? 'unknown'
   const name = nonEmptyString(author?.name) ?? handle
-  const avatarUrl = safeHttpsUrl(author?.avatar_url)
+  const avatarUrl = safeHttpsUrl(author?.avatarUrl)
   const normalized: XContentAuthor = { name, handle }
 
   if (avatarUrl) {
@@ -653,12 +649,7 @@ function deduplicateMedia(media: XContentMedia[]): XContentMedia[] {
 }
 
 function findAltText(...records: Record<string, unknown>[]): string | undefined {
-  return records
-    .map(
-      (record) =>
-        nonEmptyString(record.ext_alt_text) ?? nonEmptyString(record.altText) ?? nonEmptyString(record.alt_text),
-    )
-    .find(Boolean)
+  return records.map((record) => nonEmptyString(record.extAltText) ?? nonEmptyString(record.altText)).find(Boolean)
 }
 
 function arrayOfRecords(value: unknown): Record<string, unknown>[] {

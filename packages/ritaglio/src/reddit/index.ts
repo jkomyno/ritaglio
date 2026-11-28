@@ -39,7 +39,7 @@ function submission(
     path[2] !== id ||
     typeof subreddit !== 'string' ||
     path[1]?.toLowerCase() !== subreddit.toLowerCase() ||
-    typeof post.is_self !== 'boolean' ||
+    typeof post.isSelf !== 'boolean' ||
     typeof post.title !== 'string' ||
     !post.title.trim() ||
     typeof post.selftext !== 'string'
@@ -48,19 +48,19 @@ function submission(
   }
 
   if (
-    post.removed_by_category ||
+    post.removedByCategory ||
     post.selftext.trim() === '[removed]' ||
     post.selftext.trim() === '[deleted]' ||
-    ((requireVisibility || post.subreddit_type !== undefined) &&
-      !['public', 'restricted'].includes(String(post.subreddit_type)))
+    ((requireVisibility || post.subredditType !== undefined) &&
+      !['public', 'restricted'].includes(String(post.subredditType)))
   ) {
     throw new RedditError('unavailable', 'Expected an available public post.')
   }
 
   const canonicalUrl = 'https://www.reddit.com' + post.permalink
-  const destinationUrl = post.is_self ? undefined : webUrl(post.url_overridden_by_dest ?? post.url)
+  const destinationUrl = post.isSelf ? undefined : webUrl(post.urlOverriddenByDest ?? post.url)
 
-  if (!post.is_self && !destinationUrl) {
+  if (!post.isSelf && !destinationUrl) {
     throw new RedditError('invalid_document', 'Invalid Reddit link destination.')
   }
 
@@ -69,8 +69,8 @@ function submission(
 
   let description: string | undefined
 
-  if (typeof post.selftext_html === 'string') {
-    const nodes = parseDocument(post.selftext_html).children
+  if (typeof post.selftextHtml === 'string') {
+    const nodes = parseDocument(post.selftextHtml).children
     const lead = DomUtils.findOne((node) => node.name === 'p', nodes)
 
     description = lead ? DomUtils.textContent(lead).replace(/\s+/g, ' ').trim() || undefined : undefined
@@ -93,7 +93,7 @@ function submission(
     ]
       .filter(Boolean)
       .join('\n\n') + '\n'
-  const published = typeof post.created_utc === 'number' ? new Date(post.created_utc * 1000) : undefined
+  const published = typeof post.createdUtc === 'number' ? new Date(post.createdUtc * 1000) : undefined
 
   return {
     source,
@@ -105,7 +105,7 @@ function submission(
     author: typeof post.author === 'string' && post.author !== '[deleted]' ? post.author : undefined,
     canonicalUrl,
     title: post.title,
-    kind: post.is_self ? 'self' : 'link',
+    kind: post.isSelf ? 'self' : 'link',
     body,
     destinationUrl,
     links: [...links],

@@ -1,3 +1,4 @@
+import { parseJson } from '../internal/json'
 import { asRecord } from '../internal/record'
 import { apiClient, GITHUB, repositoryFromUrl, repositoryName, type ExtractGitHubOptions } from './api'
 import { GitHubError } from './error'
@@ -23,7 +24,7 @@ export interface GitHubExtraction {
 }
 
 function metadata(text?: string) {
-  const value = asRecord(JSON.parse(text ?? 'null'))
+  const value = asRecord(parseJson(text ?? 'null'))
 
   if (value?.private === true || value?.visibility === 'internal') {
     throw new GitHubError('unavailable', 'Expected a public repository.')
@@ -31,25 +32,25 @@ function metadata(text?: string) {
 
   if (
     value?.private !== false ||
-    typeof value.full_name !== 'string' ||
-    !repositoryName.test(value.full_name) ||
-    typeof value.default_branch !== 'string' ||
-    !value.default_branch ||
+    typeof value.fullName !== 'string' ||
+    !repositoryName.test(value.fullName) ||
+    typeof value.defaultBranch !== 'string' ||
+    !value.defaultBranch ||
     (value.description !== null && typeof value.description !== 'string') ||
     !Array.isArray(value.topics) ||
     !value.topics.every((topic: unknown): topic is string => typeof topic === 'string') ||
-    typeof value.stargazers_count !== 'number'
+    typeof value.stargazersCount !== 'number'
   ) {
     throw new GitHubError('invalid_document', 'Invalid GitHub repository metadata.')
   }
 
   return {
-    repository: value.full_name,
-    canonicalUrl: 'https://github.com/' + value.full_name,
-    defaultBranch: value.default_branch,
+    repository: value.fullName,
+    canonicalUrl: 'https://github.com/' + value.fullName,
+    defaultBranch: value.defaultBranch,
     description: value.description,
     topics: value.topics,
-    stars: value.stargazers_count,
+    stars: value.stargazersCount,
   }
 }
 

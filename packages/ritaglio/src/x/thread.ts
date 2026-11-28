@@ -18,7 +18,7 @@ export function selfReplies(root: Record<string, unknown>, candidates: unknown):
 
   for (const candidate of candidates) {
     const status = asRecord(candidate)
-    const parent = asRecord(status?.replying_to)?.status
+    const parent = asRecord(status?.replyingTo)?.status
     const id = status?.id
 
     if (

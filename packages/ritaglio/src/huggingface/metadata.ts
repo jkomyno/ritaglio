@@ -1,3 +1,4 @@
+import { camelCaseKeys } from '../internal/json'
 import { asRecord } from '../internal/record'
 import { validId } from './hub'
 import { ggufFilenamePrecision, isSafetensorsDtype, type SafetensorsDtype, type GgufFileEncoding } from './precision'
@@ -93,8 +94,8 @@ function lineage(card: Record<string, unknown>, tags: string[]): BaseModel[] {
     bases.set(id, { id, url: 'https://huggingface.co/' + id, relation: prior?.relation ?? relation })
   }
 
-  for (const id of strings(card.base_model)) {
-    add(id, text(card.base_model_relation))
+  for (const id of strings(card.baseModel)) {
+    add(id, text(card.baseModelRelation))
   }
 
   for (const tag of tags) {
@@ -130,13 +131,14 @@ export function modelMetadata(
   info: Record<string, unknown>,
   card: Record<string, unknown>,
   tags: string[],
-  config: Record<string, unknown> | undefined,
+  rawConfig: Record<string, unknown> | undefined,
   source: string,
 ): ModelMetadata {
+  const config = rawConfig && asRecord(camelCaseKeys(rawConfig))
   const summary = asRecord(info.config)
   const gguf = asRecord(info.gguf)
   const tensors = asRecord(info.safetensors)
-  const quant = asRecord(config?.quantization_config) ?? asRecord(summary?.quantization_config)
+  const quant = asRecord(config?.quantizationConfig) ?? asRecord(summary?.quantizationConfig)
   const byDtype: Record<string, number> = Object.fromEntries(
     Object.entries(asRecord(tensors?.parameters) ?? {}).filter(
       (entry): entry is [string, number] => nonnegativeInteger(entry[1]) !== undefined,
@@ -151,19 +153,19 @@ export function modelMetadata(
   }
 
   return {
-    task: text(info.pipeline_tag),
-    library: text(info.library_name) ?? text(card.library_name),
+    task: text(info.pipelineTag),
+    library: text(info.libraryName) ?? text(card.libraryName),
     architectures: strings(config?.architectures ?? summary?.architectures),
-    modelType: text(config?.model_type) ?? text(summary?.model_type) ?? text(gguf?.architecture),
+    modelType: text(config?.modelType) ?? text(summary?.modelType) ?? text(gguf?.architecture),
     contextLength:
-      nonnegativeInteger(gguf?.context_length) ??
-      nonnegativeInteger(config?.max_position_embeddings) ??
-      nonnegativeInteger(asRecord(config?.text_config)?.max_position_embeddings),
+      nonnegativeInteger(gguf?.contextLength) ??
+      nonnegativeInteger(config?.maxPositionEmbeddings) ??
+      nonnegativeInteger(asRecord(config?.textConfig)?.maxPositionEmbeddings),
     baseModels: lineage(card, tags),
-    config,
+    config: rawConfig,
     quantization: {
-      method: text(quant?.quant_method),
-      algorithm: text(quant?.quant_algo),
+      method: text(quant?.quantMethod),
+      algorithm: text(quant?.quantAlgo),
       tags: tags.filter((tag) =>
         /^(?:[248]-bit|u?int[248]|fp[48]|nvfp4|awq|gptq|gguf|modelopt|bitsandbytes)$/i.test(tag),
       ),
@@ -204,20 +206,20 @@ export function datasetMetadata(card: Record<string, unknown>, tags: string[]): 
 
   for (const entry of Array.isArray(card.configs) ? card.configs : []) {
     const config = asRecord(entry)
-    const files = config?.data_files
+    const files = config?.dataFiles
     const splits = Array.isArray(files)
       ? files.flatMap((file) => strings(asRecord(file)?.split))
       : Object.keys(asRecord(files) ?? {})
 
-    add(config?.config_name, splits)
+    add(config?.configName, splits)
   }
 
-  for (const entry of Array.isArray(card.dataset_info) ? card.dataset_info : [card.dataset_info]) {
+  for (const entry of Array.isArray(card.datasetInfo) ? card.datasetInfo : [card.datasetInfo]) {
     const info = asRecord(entry)
 
     if (info) {
       add(
-        info.config_name ?? 'default',
+        info.configName ?? 'default',
         Array.isArray(info.splits)
           ? info.splits.flatMap((split) => strings(asRecord(split)?.name))
           : Object.keys(asRecord(info.splits) ?? {}),
@@ -226,9 +228,9 @@ export function datasetMetadata(card: Record<string, unknown>, tags: string[]): 
   }
 
   return {
-    tasks: strings(card.task_categories),
+    tasks: strings(card.taskCategories),
     formats: tags.filter((tag) => tag.startsWith('format:')).map((tag) => tag.slice(7)),
-    sizeCategories: strings(card.size_categories),
+    sizeCategories: strings(card.sizeCategories),
     configurations: [...configs].map(([name, splits]) => ({ name, splits: [...splits] })),
   }
 }
