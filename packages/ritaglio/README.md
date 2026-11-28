@@ -301,6 +301,16 @@ Options: `revision`, `env`, `fetch`, `signal`, and `timeoutMs`.
 
 </details>
 
+## Agent skill
+
+Ritaglio ships an [Agent Skills](https://agentskills.io/specification) skill that teaches coding agents which import reads a URL, which fields to use, and how to handle each error code. Install it from GitHub:
+
+```sh
+npx skills add jkomyno/ritaglio --skill ritaglio
+```
+
+The skill also ships inside the npm package at `skills/ritaglio`, so tools that read skills from `node_modules` pick up the version matching your installed Ritaglio.
+
 ## Requests and errors
 
 Every source reads the network with the same rules:

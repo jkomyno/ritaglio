@@ -19,6 +19,7 @@
   },
   "files": [
     "build",
+    "skills",
     "src",
     "LICENSE",
     "README.md"
