@@ -42,6 +42,32 @@ export function omit(node: Element): boolean {
   )
 }
 
+// Recommendation cards sometimes sit inside the article itself. Keep prose
+// under the same heading when the section contains more than a list of links.
+function articleNodes(root: Element): Child[] {
+  if (root.name !== 'article') {
+    return [root]
+  }
+
+  const last = root.children.findLast((n) => n.type === ElementType.Tag)
+  const heading = last?.type === ElementType.Tag && DomUtils.findOne((n) => /^h[2-6]$/.test(n.name), last.children)
+
+  if (
+    last?.type !== ElementType.Tag ||
+    !heading ||
+    !/^(keep reading|related articles|related posts)$/i.test(DomUtils.textContent(heading).trim())
+  ) {
+    return [root]
+  }
+
+  const links = DomUtils.findAll((n) => n.name === 'a', last.children)
+  const linkText = DomUtils.textContent(heading) + links.map((link) => DomUtils.textContent(link)).join('')
+
+  return links.length >= 2 && linkText.replace(/\s+/g, '') === DomUtils.textContent(last).replace(/\s+/g, '')
+    ? root.children.filter((n) => n !== last)
+    : [root]
+}
+
 export interface Page {
   nodes: Child[]
   title: string
@@ -152,7 +178,7 @@ export function parsePage(html: string, url: string): Page {
     .trim()
 
   return {
-    nodes: root ? [root] : doc.children,
+    nodes: root ? articleNodes(root) : doc.children,
     title,
     base,
     canonicalUrl,

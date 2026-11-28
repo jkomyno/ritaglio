@@ -156,3 +156,61 @@ test('keeps line-based code and adjacent paragraphs in an HTML fragment', async 
 
   expect(result.markdown).toBe('Before.\n\n```\n  one\ntwo\nthree\n```\n\nAfter.\n')
 })
+
+test('omits responsive duplicate table rows and hidden groups before selecting the Markdown header', async () => {
+  const doc = await extractArticle(url, {
+    fetch: async () =>
+      html(
+        page(
+          '<article><h1>Benchmarks</h1><table><thead><tr><th>Benchmark</th><th>Score</th></tr></thead>' +
+            '<tbody hidden><tr><td>Archived</td><td>1</td></tr></tbody><tbody><tr aria-hidden="true"><th>Quality</th><td></td></tr>' +
+            '<tr><th scope="row">Quality</th><td hidden>Mobile</td><td>82</td></tr></tbody></table></article>',
+        ),
+      ),
+    feed: 'off',
+  })
+
+  expect(doc.markdown).toBe('# Benchmarks\n\n| Benchmark | Score |\n| --- | --- |\n| Quality | 82 |\n')
+})
+
+test.each([false, true])(
+  'distinguishes recommendation cards from a closing section with prose (%s)',
+  async (keepProse) => {
+    const ending =
+      '<div><div><h2>Keep reading</h2></div>' +
+      (keepProse ? '<p>An editorial explanation.</p>' : '') +
+      '<a href="/one">Other post</a><a href="/two">Second post</a></div>'
+    const doc = await extractArticle(url, {
+      fetch: async () =>
+        html(
+          page(
+            '<article><h1>Report</h1><p>The article cites <a href="/source">this source</a>.</p>' +
+              ending +
+              '</article>',
+          ),
+        ),
+      feed: 'off',
+    })
+
+    expect(doc.markdown.includes('## Keep reading')).toBe(keepProse)
+    expect(doc.links).toEqual(
+      (keepProse ? ['/source', '/one', '/two'] : ['/source']).map((path) => new URL(path, url).href),
+    )
+  },
+)
+
+test('reads the OpenKernel rules when the caller supplies rendered HTML', async () => {
+  const rulesUrl = 'https://openkernelchallenge.dev/rules'
+  // Reduced from the public page after rendering, including its section anchors and relative terms link.
+  const rendered =
+    '<main id="main"><section class="rail-page rules"><article class="rail-page__main rules__body prose">' +
+    '<h1>Rules</h1><h2 id="environment">Environment</h2><p>Kernel submissions run inside the <code>lmsysorg/sglang:dev-muse-spark-open</code> image.</p>' +
+    '<h2 id="validation">Validation</h2><h2 id="terms">Terms</h2><p><a href="/terms.pdf">terms</a></p></article></section></main>'
+  const doc = await extractArticle(rulesUrl, { fetch: async () => html(rendered) })
+
+  expect(doc.title).toBe('Rules')
+  expect(doc.markdown).toContain('## Environment')
+  expect(doc.markdown).toContain('`lmsysorg/sglang:dev-muse-spark-open`')
+  expect(doc.markdown).toContain('## Validation')
+  expect(doc.links).toEqual(['https://openkernelchallenge.dev/terms.pdf'])
+})

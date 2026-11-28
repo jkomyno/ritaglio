@@ -208,10 +208,18 @@ export function renderContent(nodes: Child[], base: string, articleUrl: string, 
 
       const caption = node.children.find((n) => n.type === ElementType.Tag && n.name === 'caption')
       const lead = caption ? block(render(caption)) : ''
-      const rows = DomUtils.findAll((n) => n.name === 'tr', node.children)
+      const rows = node.children.flatMap((group) => {
+        if (group.type !== ElementType.Tag || omit(group)) {
+          return []
+        }
+
+        return group.name === 'tr'
+          ? [group]
+          : group.children.filter((n): n is typeof group => n.type === ElementType.Tag && n.name === 'tr' && !omit(n))
+      })
       const cells = rows.map((row) =>
         row.children
-          .filter((n) => n.type === ElementType.Tag && (n.name === 'td' || n.name === 'th'))
+          .filter((n) => n.type === ElementType.Tag && (n.name === 'td' || n.name === 'th') && !omit(n))
           .map((n) => render(n).trim().replaceAll('|', '\\|').replace(/\n+/g, '<br>')),
       )
       const width = cells.reduce((n, row) => Math.max(n, row.length), 0)
@@ -220,7 +228,9 @@ export function renderContent(nodes: Child[], base: string, articleUrl: string, 
         return children()
       }
 
-      const header = rows[0].children.some((n) => n.type === ElementType.Tag && n.name === 'th')
+      const header = rows[0].children.some(
+        (n) => n.type === ElementType.Tag && n.name === 'th' && n.attribs.scope !== 'row' && !omit(n),
+      )
         ? (cells.shift() ?? [])
         : []
 
