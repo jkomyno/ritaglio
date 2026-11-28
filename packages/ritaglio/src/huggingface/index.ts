@@ -15,6 +15,8 @@ export { HuggingFaceError, type HuggingFaceErrorCode, type ExtractHuggingFaceOpt
 export type { BaseModel, DatasetMetadata, ModelMetadata, ModelVariant } from './metadata'
 
 export {
+  isSafetensorsDtype,
+  isGgufFileEncoding,
   safetensorsDtypeSchema,
   ggufFileEncodingSchema,
   type SafetensorsDtype,

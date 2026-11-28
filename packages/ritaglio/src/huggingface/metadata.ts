@@ -1,11 +1,6 @@
 import { asRecord } from '../internal/record'
 import { validId } from './hub'
-import {
-  ggufFilenamePrecision,
-  safetensorsDtypeSchema,
-  type SafetensorsDtype,
-  type GgufFileEncoding,
-} from './precision'
+import { ggufFilenamePrecision, isSafetensorsDtype, type SafetensorsDtype, type GgufFileEncoding } from './precision'
 
 export function strings(value: unknown): string[] {
   if (typeof value === 'string') {
@@ -150,10 +145,8 @@ export function modelMetadata(
   const knownByDtype: Partial<Record<SafetensorsDtype, number>> = {}
 
   for (const [label, count] of Object.entries(byDtype)) {
-    const dtype = safetensorsDtypeSchema.safeParse(label)
-
-    if (dtype.success) {
-      knownByDtype[dtype.data] = count
+    if (isSafetensorsDtype(label)) {
+      knownByDtype[label] = count
     }
   }
 

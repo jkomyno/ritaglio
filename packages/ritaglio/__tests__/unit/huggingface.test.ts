@@ -3,12 +3,14 @@ import type { GGMLFileQuantizationType } from '@huggingface/tasks'
 import { expect, expectTypeOf, test } from 'bun:test'
 import {
   extractHuggingFace,
+  isSafetensorsDtype,
+  isGgufFileEncoding,
   ggufFileEncodingSchema,
   safetensorsDtypeSchema,
   type GgufFileEncoding,
   type SafetensorsDtype,
 } from 'ritaglio/huggingface'
-import { toJSONSchema } from 'zod/mini'
+import * as z from 'zod/mini'
 
 const id = 'example/demo'
 const url = 'https://huggingface.co/' + id
@@ -192,10 +194,16 @@ test.each([
 test('exposes the Hub vocabularies as literal types, validators and JSON Schema enums', () => {
   expectTypeOf<SafetensorsDtype>().toEqualTypeOf<Dtype>()
   expectTypeOf<GgufFileEncoding>().toEqualTypeOf<keyof typeof GGMLFileQuantizationType>()
-  expect(toJSONSchema(safetensorsDtypeSchema).enum).toContain('I8')
-  expect(toJSONSchema(ggufFileEncodingSchema).enum).toContain('Q4_K_M')
-  expect(safetensorsDtypeSchema.safeParse('FP16').success).toBe(false)
-  expect(ggufFileEncodingSchema.safeParse('I8').success).toBe(false)
+  expect(safetensorsDtypeSchema.type).toBe('string')
+  expect(ggufFileEncodingSchema.type).toBe('string')
+  expect(safetensorsDtypeSchema.enum.every(isSafetensorsDtype)).toBe(true)
+  expect(ggufFileEncodingSchema.enum.every(isGgufFileEncoding)).toBe(true)
+  expect(isSafetensorsDtype('FP16')).toBe(false)
+  expect(isGgufFileEncoding('I8')).toBe(false)
+  const dtype = z.enum(safetensorsDtypeSchema.enum)
+
+  expectTypeOf<z.infer<typeof dtype>>().toEqualTypeOf<SafetensorsDtype>()
+  expect(dtype.parse('F16')).toBe('F16')
 })
 
 test('preserves mixed and unknown precisions alongside recognized counts and file encodings', async () => {

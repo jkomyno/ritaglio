@@ -95,7 +95,7 @@ For mixed-precision models, `model.parameters.knownByDtype` gives typed counts s
 
 A GGUF variant's `quantization` preserves the label found in its filename. Its optional `encoding` gives the recognized file encoding. For example, `UD-Q8_K_XL` becomes `Q8_K_XL`. These are filename hints. The extractor does not inspect tensor headers. Model configuration fields such as `quantization.method` and `quantization.algorithm` keep the publisher's values.
 
-The subpath exports the literal types `SafetensorsDtype` and `GgufFileEncoding` and their Zod Mini schemas. Use `safetensorsDtypeSchema.safeParse(value)` to validate input, or `toJSONSchema(ggufFileEncodingSchema)` from `zod/mini` to obtain a portable JSON Schema enum.
+Use `isSafetensorsDtype(value)` or `isGgufFileEncoding(value)` to narrow an unknown value to its TypeScript literal union. The same subpath exports `safetensorsDtypeSchema` and `ggufFileEncodingSchema` as plain JSON Schema enums. If your application already uses Zod, `z.enum(safetensorsDtypeSchema.enum)` creates a typed validator. Ritaglio performs extraction using its own type guards.
 
 Requests are anonymous unless the caller supplies `env.HF_TOKEN`. For a public gated repository, metadata remains available when access to individual files is restricted. The adapter accepts `fetch`, `signal`, and `timeoutMs` (default 20000). Errors expose a `HuggingFaceError.code`.
 
