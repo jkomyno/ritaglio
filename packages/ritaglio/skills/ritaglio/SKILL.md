@@ -55,7 +55,7 @@ Import a subpath when the code only ever reads one source. It throws `invalidUrl
 - `fetch`: `(url, init) => Promise<Response>`. It makes every request, including each redirect hop. Pass `init` on unchanged. Use it for a proxy, a cache, a `User-Agent`, a URL guard, or test fixtures.
 - `env`: credentials by name. Ritaglio never reads `process.env` itself. It reads `GH_TOKEN`, then `GITHUB_TOKEN`, for GitHub, `HF_TOKEN` for Hugging Face, and `REDDIT_ACCESS_TOKEN` for Reddit. Every source works without them.
 - `sources`: the sources allowed to run, such as `['arxiv', 'github']`. The result type narrows to them.
-- `article: { feed }`, `x: { mode }`, `reddit: { provider }`, `huggingface: { revision }`, `youtube: { timestamps }`: settings that apply only when that source runs.
+- `article: { feed }`, `x: { mode }`, `reddit: { provider }`, `huggingface: { revision }`, `youtube: { timestamps, publishedAt }`: settings that apply only when that source runs.
 
 ## Handle failures
 

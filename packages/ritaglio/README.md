@@ -114,18 +114,18 @@ declare function extract(url: string, options?: ExtractOptions): Promise<Extract
 declare function classify(url: string, options?: ClassifyOptions): UrlReference | undefined
 ```
 
-| Option        | Type                               | Default                | Effect                                                                                                                                           |
-| ------------- | ---------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `timeoutMs`   | `number`                           | `20000`                | One deadline for the whole extraction, across all its requests. `Infinity` turns it off. Any other value must be above 0 and at most 2147483647. |
-| `signal`      | `AbortSignal`                      | none                   | Aborting rejects with the signal's reason, not with a Ritaglio error.                                                                            |
-| `fetch`       | `(url, init) => Promise<Response>` | `globalThis.fetch`     | Makes every request, including each redirect hop. Pass `init` on unchanged. See [Guard untrusted URLs](#guard-untrusted-urls).                   |
-| `env`         | `CredentialEnv`                    | none                   | Credentials, read by name. Pass `process.env` or an object literal.                                                                              |
-| `sources`     | `SourceId[]`                       | every source           | The sources that may run. An empty list or an unknown name throws `invalidOptions`.                                                              |
-| `article`     | `{ feed }`                         | `{ feed: 'auto' }`     | Settings for web articles. See [Web articles](#web-articles).                                                                                    |
-| `x`           | `{ mode }`                         | `{ mode: 'thread' }`   | Settings for X. See [X](#x-posts-articles-and-threads).                                                                                          |
-| `reddit`      | `{ provider }`                     | from `env`             | Settings for Reddit. See [Reddit](#reddit-posts).                                                                                                |
-| `huggingface` | `{ revision }`                     | the default branch     | Settings for Hugging Face. See [Hugging Face](#hugging-face-models-and-datasets).                                                                |
-| `youtube`     | `{ timestamps }`                   | `{ timestamps: true }` | Settings for YouTube. See [YouTube](#youtube-videos).                                                                                            |
+| Option        | Type                               | Default                                   | Effect                                                                                                                                           |
+| ------------- | ---------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `timeoutMs`   | `number`                           | `20000`                                   | One deadline for the whole extraction, across all its requests. `Infinity` turns it off. Any other value must be above 0 and at most 2147483647. |
+| `signal`      | `AbortSignal`                      | none                                      | Aborting rejects with the signal's reason, not with a Ritaglio error.                                                                            |
+| `fetch`       | `(url, init) => Promise<Response>` | `globalThis.fetch`                        | Makes every request, including each redirect hop. Pass `init` on unchanged. See [Guard untrusted URLs](#guard-untrusted-urls).                   |
+| `env`         | `CredentialEnv`                    | none                                      | Credentials, read by name. Pass `process.env` or an object literal.                                                                              |
+| `sources`     | `SourceId[]`                       | every source                              | The sources that may run. An empty list or an unknown name throws `invalidOptions`.                                                              |
+| `article`     | `{ feed }`                         | `{ feed: 'auto' }`                        | Settings for web articles. See [Web articles](#web-articles).                                                                                    |
+| `x`           | `{ mode }`                         | `{ mode: 'thread' }`                      | Settings for X. See [X](#x-posts-articles-and-threads).                                                                                          |
+| `reddit`      | `{ provider }`                     | from `env`                                | Settings for Reddit. See [Reddit](#reddit-posts).                                                                                                |
+| `huggingface` | `{ revision }`                     | the default branch                        | Settings for Hugging Face. See [Hugging Face](#hugging-face-models-and-datasets).                                                                |
+| `youtube`     | `{ timestamps, publishedAt }`      | `{ timestamps: true, publishedAt: true }` | Settings for YouTube. See [YouTube](#youtube-videos).                                                                                            |
 
 Each source's settings apply only when that source runs, so one options object can carry settings for every source.
 
@@ -485,11 +485,14 @@ import { extract } from 'ritaglio'
 const doc = await extract('https://youtu.be/jNQXAC9IVRw', { youtube: { timestamps: false } })
 ```
 
+Setting: `publishedAt`. `true`, the default, reads the publish date with a second player request. `false` skips that request, so each video costs two requests instead of three, and `publishedAt` is absent. Turn it off when reading many videos.
+
 <details>
 <summary>Details</summary>
 
 - The spoken language comes from the audio track YouTube marks as original, on a dubbed video, or else from the automatic captions, which YouTube makes only in the spoken language. Captions the uploader wrote in that language win over automatic ones. When neither signal exists, Ritaglio reads the video's default caption track, which can be a translation.
-- An extraction makes three requests: the player request, then the caption track and a second player request for the publish date, in parallel. When the second one fails, `publishedAt` is absent and the extraction still succeeds.
+- An extraction makes three requests: the player request, then the caption track and a second player request for the publish date, in parallel. When the second one fails, `publishedAt` is absent and the extraction still succeeds. `publishedAt: false` skips it.
+- YouTube limits requests per IP address. Past its limit, it answers 429, which throws `rateLimited`, or its bot check, which throws `accessDenied`. Cache results by `classify(url).key`, read a few videos at a time, back off on `rateLimited`, and route bulk reads through a proxy with `fetch`.
 - A missing or removed video throws `unavailable`. A private or age-restricted video, or YouTube's "confirm you're not a bot" check, throws `accessDenied`.
 - YouTube can change InnerTube without notice. Libraries such as [youtube-transcript-api](https://github.com/jdepoix/youtube-transcript-api) and [YouTube.js](https://github.com/LuanRT/YouTube.js) read it the same way.
 

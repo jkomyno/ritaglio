@@ -15,7 +15,10 @@ Accepted URLs: `youtube.com/watch?v=`, `/shorts/`, `/live/`, and `/embed/` on `w
 
 Setting: `timestamps`. Pass it as `{ youtube: { timestamps } }` to `extract`. `true`, the default, starts each transcript paragraph in `markdown` with a timestamp link into the video. `false` writes plain paragraphs, which read better and cost fewer tokens. `transcript.segments` keeps the timings either way.
 
+Setting: `publishedAt`. `true`, the default, reads the publish date with a second player request. `false` skips it: two requests per video instead of three, and no `publishedAt`. Turn it off when reading many videos.
+
 - `markdown` holds the title, the description with its URLs as links, and a `## Transcript` section. `citationUrl` is the `watch` page.
 - The language is the audio track YouTube marks as original, else the automatic captions' language. The uploader's captions in it win over automatic ones. Without either signal, the default caption track stands in, and it can be a translation.
 - A missing video throws `unavailable`. A private or age-restricted video, or YouTube's bot check, throws `accessDenied`: report it, because no token helps.
 - `publishedAt` comes from a second request, and is absent when that request fails.
+- YouTube limits requests per IP address. `rateLimited` means wait `retryAfterMs` when set, else back off. An `accessDenied` bot check after many reads lasts a while: stop, and cache results by `classify(url).key` so a video is read once.

@@ -172,6 +172,19 @@ test('writes the transcript without timestamps when asked, through the router to
   expect(direct.transcript?.segments.map(({ startMs }) => startMs)).toEqual([0, 25_000, 30_000])
 })
 
+test('skips the publish date request when asked', async () => {
+  const requests: { url: string; client?: string }[] = []
+  const fixture: Fixture = {
+    tracks: [{ baseUrl: timedtext('en', 'asr'), languageCode: 'en', kind: 'asr' }],
+    captions: { en: [cue(0, 'Hello there.')] },
+  }
+  const video = await extract(url, { youtube: { publishedAt: false }, fetch: youtube(fixture, requests) })
+
+  expect(video.source === 'youtube' && video.publishedAt).toBeUndefined()
+  expect(video.source === 'youtube' && video.transcript?.text).toBe('Hello there.')
+  expect(requests.map(({ client }) => client ?? 'captions')).toEqual(['ANDROID', 'captions'])
+})
+
 test('takes the spoken language from the original audio track of a dubbed video', async () => {
   const video = await extractYouTube(url, {
     fetch: youtube({

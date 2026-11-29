@@ -18,6 +18,11 @@ export interface YouTubeSettings {
    * writes the transcript as plain paragraphs. `transcript.segments` keeps the timings either way.
    */
   readonly timestamps?: boolean | undefined
+  /**
+   * Default `true`: a second player request reads the publish date. `false` skips it, so an extraction makes two
+   * requests instead of three, and `publishedAt` is absent.
+   */
+  readonly publishedAt?: boolean | undefined
 }
 
 export interface ExtractYouTubeOptions extends CommonOptions, YouTubeSettings {}
@@ -220,7 +225,7 @@ export async function extractYouTube(url: string, options: ExtractYouTubeOptions
     const track = originalTrack(player)
     const [segments, publishedAt] = await Promise.all([
       track ? readTranscript(session, track) : undefined,
-      publishDate(session, id),
+      options.publishedAt === false ? undefined : publishDate(session, id),
     ])
     const title = String(details.title)
     const description = typeof details.shortDescription === 'string' ? details.shortDescription : ''
