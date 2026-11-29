@@ -2,9 +2,7 @@
 
 `extractArxiv(url, options)` reads an arXiv paper from its HTML rendering, or its abstract when arXiv offers only PDF.
 
-Fields beyond the shared ones: `format` (`'html'` or `'abstract'`; check it first), `id` (without version), `version`, `abstractUrl`, `pdfUrl`, `htmlUrl` (`format: 'html'` only), `authors`, `abstract`, and `formulas` (`mathml`, `tex`, `markdownTex`, `display`, `sourceUrl`, `section`; empty for `'abstract'`).
-
-Setting: none.
+Check `format` for `'html'` or `'abstract'`. Results include `id` without a version suffix, `version`, `abstractUrl`, `pdfUrl`, `authors`, and `abstract`. HTML results also include `htmlUrl`. Each entry in `formulas` has `mathml`, `tex`, `markdownTex`, `display`, `sourceUrl`, and `section` when available. Abstract results have an empty formula list.
 
 - Abstract, HTML, and PDF URLs read the same paper. An explicit version stays pinned. A URL without one reads the latest version.
 - `citationUrl` is the versioned `abstractUrl`. `canonicalUrl` is the unversioned abstract page.

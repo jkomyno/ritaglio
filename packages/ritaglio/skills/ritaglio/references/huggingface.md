@@ -2,7 +2,7 @@
 
 `extractHuggingFace(url, options)` reads a public model or dataset card pinned to a revision, without downloading weights or dataset files.
 
-Fields beyond the shared ones: `repoType` (`'model'` or `'dataset'`; check it before reading `model` or `dataset`), `id` (also the `title`), `commit`, `revisionUrl`, `tags`, `languages`, `licenses`, `card` (`sourceUrl`, `authorMarkdown`), `cardData`, `revisionBytes`, `usedStorageBytes`, and optional `likes`, `downloads`, `gated`.
+Check `repoType` for `'model'` or `'dataset'` before reading the corresponding field. Results include `id`, which is also the `title`, plus `commit`, `revisionUrl`, `tags`, `languages`, `licenses`, `cardData`, `revisionBytes`, and `usedStorageBytes`. When present, `card` has `sourceUrl` and `authorMarkdown`. The Hub may also report `likes`, `downloads`, and `gated`.
 
 Models add `model.task`, `library`, `architectures`, `modelType`, `contextLength`, `quantization`, `parameters` (`byDtype`, `knownByDtype`), `baseModels`, `variants`, and `config`. Datasets add `dataset.tasks`, `formats`, `sizeCategories`, and `configurations` with their splits.
 

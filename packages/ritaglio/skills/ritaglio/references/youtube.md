@@ -1,6 +1,6 @@
 # `ritaglio/youtube`
 
-`extractYouTube(url, options)` reads one public YouTube video: its title, description, and transcript in the language it is spoken in. It needs no API key and no account.
+`extractYouTube(url, options)` reads a public video's title, description, and captions. It uses captions in the spoken language when it can identify that language. It needs no API key or account.
 
 Fields beyond the shared ones: `id` (the 11-character video ID; case matters), `author` (the channel's name), `channelId`, `description` (plain text, as written), `durationSeconds`, `publishedAt`, `thumbnailUrl`, `keywords`, and `transcript`.
 
@@ -11,14 +11,14 @@ Fields beyond the shared ones: `id` (the 11-character video ID; case matters), `
 - `segments`: `{ startMs, durationMs, text }` per cue, in order.
 - `text`: the segments joined by spaces.
 
-Accepted URLs: `youtube.com/watch?v=`, `/shorts/`, `/live/`, and `/embed/` on `www.`, `m.`, and `music.`; `youtu.be/{id}`; `youtube-nocookie.com/embed/{id}`. Channel, playlist, and `http://` URLs are not videos: `extract` reads them as articles.
+Use an HTTPS URL for a video. Ritaglio accepts `/watch?v=`, `/shorts/`, `/live/`, and `/embed/` on YouTube's `www.`, `m.`, and `music.` hosts. It also accepts `youtu.be/{id}` and `youtube-nocookie.com/embed/{id}`. `extract` sends channel, playlist, and HTTP URLs to the article reader.
 
 Setting: `timestamps`. Pass it as `{ youtube: { timestamps } }` to `extract`. `true`, the default, starts each transcript paragraph in `markdown` with a timestamp link into the video. `false` writes plain paragraphs, which read better and cost fewer tokens. `transcript.segments` keeps the timings either way.
 
-Setting: `publishedAt`. `true`, the default, reads the publish date with a second player request. `false` skips it: two requests per video instead of three, and no `publishedAt`. Turn it off when reading many videos.
+Set `publishedAt: false` to skip the second player request. A video with captions then takes two requests instead of three and omits `publishedAt`.
 
 - `markdown` holds the title, the description with its URLs as links, and a `## Transcript` section. `citationUrl` is the `watch` page.
 - The language is the audio track YouTube marks as original, else the automatic captions' language. The uploader's captions in it win over automatic ones. Without either signal, the default caption track stands in, and it can be a translation.
 - A missing video throws `unavailable`. A private or age-restricted video, or YouTube's bot check, throws `accessDenied`: report it, because no token helps.
 - `publishedAt` comes from a second request, and is absent when that request fails.
-- YouTube limits requests per IP address. `rateLimited` means wait `retryAfterMs` when set, else back off. An `accessDenied` bot check after many reads lasts a while: stop, and cache results by `classify(url).key` so a video is read once.
+- YouTube limits requests per IP address. On `rateLimited`, wait `retryAfterMs` if present or back off. Cache results by `classify(url).key` to avoid repeat reads.

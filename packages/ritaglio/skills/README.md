@@ -1,11 +1,9 @@
 # Distributable skills
 
-Skills in this directory are for agents in **other** repositories that use `ritaglio`. They follow the [Agent Skills](https://agentskills.io/specification) format, with `name` and `description` frontmatter only, and ship inside the npm package.
+The npm package includes the `ritaglio` skill for agents that use the library. Its frontmatter has `name` and `description`. [Agent Skills specification](https://agentskills.io/specification)
 
-`.agents/skills/` at the repository root is for agents changing Ritaglio itself. Keep the two audiences apart.
+Agents changing the library use `.agents/skills/` at the repository root.
 
-| Skill                    | Answers                                                                                             |
-| ------------------------ | --------------------------------------------------------------------------------------------------- |
-| [`ritaglio`](./ritaglio) | How to read a URL with `extract`, which fields to use and cite, and what to do for each error code? |
+The skill documents the extractor imports, citation fields, and error codes. [Ritaglio skill](./ritaglio)
 
-`__tests__/unit/skill.test.ts` fails when the skill's imports, functions, or error codes drift from the package's exports. `__tests__/unit/docs.test.ts` type-checks the skill's TypeScript samples against the public API.
+`__tests__/unit/skill.test.ts` checks the skill's imports, functions, and error codes against the package exports. `__tests__/unit/docs.test.ts` type-checks the TypeScript examples.
