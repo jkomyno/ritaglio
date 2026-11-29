@@ -333,17 +333,18 @@ const article = await extractArticle('https://research.google/blog/supercharging
 console.log(article.title, article.authors, article.publishedAt)
 ```
 
-Ritaglio reads the publisher's HTML without running JavaScript.
+Ritaglio reads the publisher's HTML without running JavaScript. For documentation sites, `preferMarkdown: true` asks the publisher for native Markdown and accepts HTML as a fallback. With `extract`, pass `{ article: { preferMarkdown: true } }`.
 
-| Field          | Type                  | Value                                                                     |
-| -------------- | --------------------- | ------------------------------------------------------------------------- |
-| `authors`      | `string[]`            | In publisher order. Empty when the page declares no authors.              |
-| `publishedAt`  | `string \| undefined` | As precise as the publisher gave it.                                      |
-| `language`     | `string \| undefined` |                                                                           |
-| `description`  | `string \| undefined` |                                                                           |
-| `thumbnailUrl` | `string \| undefined` |                                                                           |
-| `bodyFrom`     | `'page' \| 'feed'`    | Whether the body came from the page or from a matching RSS or Atom entry. |
-| `feedUrl`      | `string \| undefined` | The feed the page advertises.                                             |
+| Field           | Type                                 | Value                                                                                                                                   |
+| --------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `authors`       | `string[]`                           | In publisher order. Empty when the page declares no authors.                                                                            |
+| `publishedAt`   | `string \| undefined`                | As precise as the publisher gave it.                                                                                                    |
+| `language`      | `string \| undefined`                |                                                                                                                                         |
+| `description`   | `string \| undefined`                |                                                                                                                                         |
+| `thumbnailUrl`  | `string \| undefined`                |                                                                                                                                         |
+| `bodyFrom`      | `'page' \| 'feed'`                   | Whether the body came from the page or from a matching RSS or Atom entry.                                                               |
+| `feedUrl`       | `string \| undefined`                | The feed the page advertises.                                                                                                           |
+| `declaredLinks` | `ArticleDeclaredLink[] \| undefined` | Up to 20 documentation or API links from the HTTP `Link` header or HTML head. Each has a `url`, `relations`, and optional media `type`. |
 
 `citationUrl` equals `canonicalUrl`, the page's declared canonical URL. `title` falls back to `canonicalUrl` when the page has no title, and then `markdown` has no title heading.
 
@@ -354,6 +355,7 @@ Setting: `feed`. With `'auto'`, the default, Ritaglio reads the advertised feed 
 
 - `markdown` keeps headings, code blocks, links, images, captions, lists, tables, TeX annotations, labeled tab content, FAQ answers, and paired footnotes. Labeled inline SVG diagrams link back to the source figure.
 - A feed entry counts only when its URL matches the requested, redirected, or canonical article URL. A summary-only entry falls back to the page.
+- Native Markdown uses the final response URL for citations and resolves relative links and images against it. HTML preview metadata such as authors and thumbnails may be absent. Ritaglio returns declared links without fetching them.
 - Ritaglio decodes pages and feeds by their declared charset: a byte order mark, then the `Content-Type` charset, then the document's own declaration.
 - An HTTP 403 throws `accessDenied` with `status: 403`. A PDF response throws `invalidDocument`.
 

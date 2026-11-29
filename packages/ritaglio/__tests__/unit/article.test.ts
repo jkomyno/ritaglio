@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { extract } from 'ritaglio'
 import { extractArticle } from 'ritaglio/article'
 
 const url = 'https://example.org/posts/demo?lang=en'
@@ -8,6 +9,82 @@ const page = (body: string, extraHead = '') =>
   '<html><head>' + head + extraHead + '</head><body>' + body + '</body></html>'
 const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } })
 const xml = (body: string) => new Response(body, { headers: { 'content-type': 'application/xml' } })
+
+test('negotiates Markdown for a docs URL and returns its links and declarations', async () => {
+  const result = await extract(url, {
+    sources: ['article'],
+    article: { preferMarkdown: true },
+    fetch: async (_input, init) => {
+      expect(new Headers(init?.headers).get('accept')).toStartWith('text/markdown')
+
+      return new Response('---\ntitle: Demo\n---\n# Demo\n\nRead [the manual](./guide).\n\n![Diagram](diagram.svg)', {
+        headers: {
+          'content-type': 'text/markdown; charset=utf-8',
+          link: '</llms.txt>; rel="llms-txt"; title="Index, primary", </api?q=a,b>; rel="api-catalog"; type="application/json"',
+        },
+      })
+    },
+  })
+
+  expect(result).toMatchObject({
+    title: 'Demo',
+    bodyFrom: 'page',
+    canonicalUrl: url,
+    links: ['https://example.org/posts/guide'],
+    images: ['https://example.org/posts/diagram.svg'],
+    declaredLinks: [
+      { url: 'https://example.org/llms.txt', relations: ['llms-txt'] },
+      { url: 'https://example.org/api?q=a,b', relations: ['api-catalog'], type: 'application/json' },
+    ],
+  })
+  expect(result.markdown).toStartWith('# Demo\n\nRead')
+  expect(result.markdown).not.toContain('title: Demo')
+})
+
+test('retains HTML previews and merges declarations without fetching their targets', async () => {
+  const result = await extractArticle(url, {
+    preferMarkdown: true,
+    fetch: async (input) => {
+      expect(input).toBe(url)
+
+      return new Response(
+        page(
+          '<article><h1>Demo</h1><p>Page body.</p></article>',
+          '<meta property="og:image" content="/cover.jpg"><link rel="service-desc" href="/openapi.json">',
+        ),
+        {
+          headers: {
+            'content-type': 'text/html',
+            link: '</openapi.json>; rel="describedby"; type="application/json", </wrong>; rel="describedby"; anchor="/other"',
+          },
+        },
+      )
+    },
+    feed: 'off',
+  })
+
+  expect(result.thumbnailUrl).toBe('https://example.org/cover.jpg')
+  expect(result.declaredLinks).toEqual([
+    {
+      url: 'https://example.org/openapi.json',
+      relations: ['describedby', 'service-desc'],
+      type: 'application/json',
+    },
+  ])
+})
+
+test('retries with HTML when the negotiated Markdown has no body', async () => {
+  const result = await extractArticle(url, {
+    preferMarkdown: true,
+    feed: 'off',
+    fetch: async (_input, init) =>
+      new Headers(init?.headers).get('accept')?.startsWith('text/markdown')
+        ? new Response('---\ntitle: Demo\n---\n', { headers: { 'content-type': 'text/markdown' } })
+        : html(page('<article><h1>Full title</h1><p>Full body.</p></article>')),
+  })
+
+  expect(result.markdown).toBe('# Full title\n\nFull body.\n')
+})
 
 test('keeps prose, working links, labeled figures and exact highlighted code in reading order', async () => {
   const markup = page(

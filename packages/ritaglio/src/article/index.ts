@@ -1,6 +1,8 @@
+import { normalizeAuthorMarkdown } from '../internal/author-markdown'
 import { escapeMarkdown } from '../internal/markdown'
 import { ArticleError } from './error'
-import { runExtraction, type ReadRequest, type Source } from '../internal/request'
+import { runExtraction, type ReadDocument, type ReadRequest, type Source } from '../internal/request'
+import { declaredWebLinks, type ArticleDeclaredLink } from './declared-links'
 import { parsePage } from './document'
 import { readEntry } from './feed'
 import { renderContent } from '../internal/html-markdown/render'
@@ -10,6 +12,7 @@ import type { ExtractionEnvelope } from '../internal/extraction'
 import type { CommonOptions } from '../internal/options'
 
 export { ArticleError, ARTICLE_ERROR_CODES, type ArticleErrorCode } from './error'
+export type { ArticleDeclaredLink } from './declared-links'
 
 export interface ArticleSettings {
   /**
@@ -17,6 +20,8 @@ export interface ArticleSettings {
    * feed entry whenever there is one. `off` never reads the feed.
    */
   readonly feed?: 'auto' | 'prefer' | 'off' | undefined
+  /** Requests native Markdown first, with HTML as an acceptable alternative. Defaults to false. */
+  readonly preferMarkdown?: boolean | undefined
 }
 
 export interface ExtractArticleOptions extends CommonOptions, ArticleSettings {}
@@ -30,11 +35,14 @@ export interface ArticleExtraction extends ExtractionEnvelope<'article'> {
   /** Whether the body came from the page or from a matching feed entry. */
   bodyFrom: 'page' | 'feed'
   feedUrl?: string
+  /** Documentation and API links advertised by the publisher. */
+  declaredLinks?: ArticleDeclaredLink[]
 }
 
 const PUBLISHER: Source = { name: 'The publisher', error: ArticleError }
 const MAX_BYTES = 8 * 1024 * 1024
 const PAGE_TYPES = ['text/html', 'application/xhtml+xml']
+const MARKDOWN_TYPES = ['text/markdown', 'text/x-markdown']
 const FEED_TYPES = ['application/rss+xml', 'application/atom+xml', 'application/xml', 'text/xml']
 // Publishers redirect across origins (www, regional and AMP hosts), and these requests carry no credentials.
 const PAGE: ReadRequest = {
@@ -44,6 +52,11 @@ const PAGE: ReadRequest = {
   charset: 'html',
   redirects: 'anyOrigin',
 }
+const MARKDOWN_PAGE: ReadRequest = {
+  ...PAGE,
+  accept: 'text/markdown, text/x-markdown, text/html;q=0.9, application/xhtml+xml;q=0.9',
+  contentTypes: [...MARKDOWN_TYPES, ...PAGE_TYPES],
+}
 const FEED: ReadRequest = {
   accept: FEED_TYPES.join(', '),
   contentTypes: FEED_TYPES,
@@ -52,11 +65,62 @@ const FEED: ReadRequest = {
   redirects: 'anyOrigin',
 }
 
+function markdownPage(document: ReadDocument): ArticleExtraction | undefined {
+  const url = document.url
+  const text = document.text.replace(/^---[^\S\n]*\n(?=[\w-]+[ \t]*:)[\s\S]*?\n---[^\S\n]*(?:\n|$)/, '')
+  const content = normalizeAuthorMarkdown(text, { linkBase: url, imageBase: url })
+
+  if (!content.markdown.trim()) {
+    return undefined
+  }
+
+  const title = markdownTitle(content.markdown) ?? url
+  const declaredLinks = declaredWebLinks(document.headers.get('link'), url)
+
+  return {
+    source: 'article',
+    schemaVersion: 1,
+    canonicalUrl: url,
+    citationUrl: url,
+    title,
+    markdown: content.markdown.trimEnd() + '\n',
+    links: content.links,
+    images: content.images,
+    authors: [],
+    bodyFrom: 'page',
+    ...(declaredLinks.length ? { declaredLinks } : {}),
+  }
+}
+
+function markdownTitle(markdown: string): string | undefined {
+  let fence = ''
+
+  for (const line of markdown.split('\n')) {
+    if (fence) {
+      if (/^ {0,3}(?:`{3,}|~{3,})[ \t]*$/.test(line) && line.trimStart().startsWith(fence)) {
+        fence = ''
+      }
+
+      continue
+    }
+
+    fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? ''
+
+    const heading = /^ {0,3}#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line)?.[1]?.trim()
+
+    if (heading) {
+      return heading
+    }
+  }
+
+  return undefined
+}
+
 /**
- * Extracts a public HTML article as Markdown, falling back to a matching full-text RSS or Atom entry.
+ * Extracts a public article as Markdown, falling back to a matching full-text RSS or Atom entry for HTML pages.
  *
  * @throws {ArticleError} With a code from `ARTICLE_ERROR_CODES`: `invalidUrl` before any request,
- * `invalidDocument` for a non-HTML response or a page without a readable body, or a shared transport code.
+ * `invalidDocument` for an unsupported media type or a page without a readable body, or a shared transport code.
  */
 export async function extractArticle(input: string, options: ExtractArticleOptions = {}): Promise<ArticleExtraction> {
   const url = matchArticleUrl(input)?.url
@@ -66,9 +130,21 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
   }
 
   return runExtraction(PUBLISHER, options, async (session) => {
-    const document = await session.read(url, PAGE)
-    const page = parsePage(document.text, document.url)
-    const { canonicalUrl, feedUrl } = page
+    let document = await session.read(url, options.preferMarkdown ? MARKDOWN_PAGE : PAGE)
+    const mediaType = document.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
+
+    if (mediaType && MARKDOWN_TYPES.includes(mediaType)) {
+      const result = markdownPage(document)
+
+      if (result) {
+        return result
+      }
+
+      document = await session.read(url, PAGE)
+    }
+
+    const page = parsePage(document.text, document.url, document.headers.get('link'))
+    const { canonicalUrl, feedUrl, declaredLinks } = page
     const policy = options.feed ?? 'auto'
 
     let title = page.title
@@ -117,6 +193,7 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
       thumbnailUrl: page.thumbnailUrl,
       bodyFrom,
       feedUrl,
+      ...(declaredLinks.length ? { declaredLinks } : {}),
     }
   })
 }

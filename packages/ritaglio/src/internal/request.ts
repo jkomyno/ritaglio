@@ -39,6 +39,7 @@ export interface ReadDocument {
   readonly text: string
   /** The URL that produced the document, after redirects. */
   readonly url: string
+  readonly headers: Headers
 }
 
 /** One extraction's view of the network, bound to its deadline and its source's error class. */
@@ -245,7 +246,7 @@ async function accept(opened: Opened, request: ReadRequest, source: Source): Pro
     decoderFor(request.charset ?? 'utf-8', contentType, head),
   )
 
-  return { text, url: opened.location }
+  return { text, url: opened.location, headers: response.headers }
 }
 
 function rejection(response: Response, request: ReadRequest, source: Source): RitaglioError | undefined {
@@ -365,7 +366,12 @@ function decoderFor(charset: 'utf-8' | 'html' | 'xml', contentType: string | nul
   }
 
   const prefix = new TextDecoder('latin1').decode(head.subarray(0, PRESCAN_BYTES))
-  const sniffed = (charset === 'html' ? HTML_CHARSET : XML_ENCODING).exec(prefix)?.[1]
+  const sniffed =
+    charset === 'html' && !/^text\/(?:x-)?markdown(?:\s*;|$)/i.test(contentType ?? '')
+      ? HTML_CHARSET.exec(prefix)?.[1]
+      : charset === 'xml'
+        ? XML_ENCODING.exec(prefix)?.[1]
+        : undefined
 
   // A declaration readable as ASCII cannot be UTF-16, so HTML treats it as UTF-8.
   return decoder(sniffed && !/^utf-?16/i.test(sniffed) ? sniffed : 'utf-8')

@@ -3,6 +3,7 @@ import { DomUtils, ElementType, parseDocument } from 'htmlparser2'
 import { omit, type Child, type Element } from '../internal/html-markdown/dom'
 
 import { articleMetadata, pageEntity, type ArticleMetadata } from './metadata'
+import { declaredWebLinks, type ArticleDeclaredLink } from './declared-links'
 
 // Recommendation cards sometimes sit inside the article itself. Keep prose
 // under the same heading when the section contains more than a list of links.
@@ -36,11 +37,12 @@ export interface Page extends ArticleMetadata {
   canonicalUrl: string
   base: string
   feedUrl?: string
+  declaredLinks: ArticleDeclaredLink[]
 }
 
 // Aggregate prose once. Prefer a declared body that covers most of the article,
 // and use paragraph density to find prose in older, div-only layouts.
-export function parsePage(html: string, url: string): Page {
+export function parsePage(html: string, url: string, linkHeader: string | null): Page {
   const doc = parseDocument(html)
   const head = DomUtils.findOne((n) => n.name === 'head', doc.children)
   const body = DomUtils.findOne((n) => n.name === 'body', doc.children)
@@ -195,5 +197,9 @@ export function parsePage(html: string, url: string): Page {
     base,
     canonicalUrl,
     feedUrl: webUrl(link('alternate', true)?.attribs.href, base),
+    declaredLinks: declaredWebLinks(linkHeader, url, {
+      base,
+      links: elements.filter((node) => node.name === 'link').map((node) => node.attribs),
+    }),
   }
 }

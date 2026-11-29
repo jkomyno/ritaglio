@@ -36,7 +36,7 @@ The source-specific fields sit next to them. The reference file of each source l
 | Import                 | Function             | Pass                                            | Reference                                   |
 | ---------------------- | -------------------- | ----------------------------------------------- | ------------------------------------------- |
 | `ritaglio`             | `extract`            | Any public http(s) URL                          | This file                                   |
-| `ritaglio/article`     | `extractArticle`     | Any public HTML article URL                     | [article.md](references/article.md)         |
+| `ritaglio/article`     | `extractArticle`     | Public article and documentation page URLs      | [article.md](references/article.md)         |
 | `ritaglio/x`           | `extractX`           | An `x.com` or `twitter.com` post URL            | [x.md](references/x.md)                     |
 | `ritaglio/reddit`      | `extractReddit`      | A Reddit permalink or `redd.it` link            | [reddit.md](references/reddit.md)           |
 | `ritaglio/youtube`     | `extractYouTube`     | A YouTube video, Short, or `youtu.be` link      | [youtube.md](references/youtube.md)         |
