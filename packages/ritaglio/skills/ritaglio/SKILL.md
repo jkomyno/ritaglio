@@ -1,11 +1,11 @@
 ---
 name: ritaglio
-description: Extract readable Markdown and metadata from a public URL with the ritaglio npm package. Covers web articles, X or Twitter posts and threads, Reddit posts, YouTube video transcripts, arXiv papers, GitHub repositories, and Hugging Face model and dataset cards. Use when code needs to turn a link into Markdown, cite a paper or repository, read a post or thread, get a video transcript, wrap URL reading as an agent tool, or handle a RitaglioError code. Do not use for changing Ritaglio itself.
+description: Extract Markdown, citation URLs, and typed metadata with the ritaglio npm package. Read articles, X and Reddit posts, YouTube transcripts, arXiv papers, GitHub repositories, issues, and pull requests, and Hugging Face cards. Use for choosing an extractor, handling a RitaglioError, or passing a result to a caller-supplied schema.
 ---
 
 # Extracting a URL with Ritaglio
 
-Ritaglio turns a public URL into Markdown plus typed metadata. It is ESM only and needs Node.js 24.11 or later, or Bun. Call `extract` from `ritaglio` for any URL: it picks the source, imports only that source, and returns its result.
+Use `extract` from `ritaglio` to read a public URL. The package ships ESM. Use Bun or Node.js 24.11 and later.
 
 ## Call it
 
@@ -27,24 +27,24 @@ Every result has these fields:
 - `markdown`: the readable text.
 - `links` and `images`: unique http(s) URLs from the content, in order of first appearance.
 
-The source-specific fields sit next to them. The reference file of each source lists them.
+The linked source references list additional fields.
 
-`classify(url)` names the source and a stable `key` for caching, with no request. `extract` uses the same rule: the first dedicated source that accepts the URL wins, in the order x, reddit, youtube, arxiv, github, huggingface. Any other http(s) URL is an article. That includes a GitHub issue URL and an `http://` URL on a dedicated host, because the dedicated sources accept `https://` only.
+`classify(url)` returns the source and its cache key without making a request. Ritaglio checks X, Reddit, YouTube, arXiv, GitHub, and Hugging Face in that order. Other HTTP and HTTPS URLs go to the article reader.
 
 ## Pick the import
 
-| Import                 | Function             | Pass                                            | Reference                                   |
-| ---------------------- | -------------------- | ----------------------------------------------- | ------------------------------------------- |
-| `ritaglio`             | `extract`            | Any public http(s) URL                          | This file                                   |
-| `ritaglio/article`     | `extractArticle`     | Public article and documentation page URLs      | [article.md](references/article.md)         |
-| `ritaglio/x`           | `extractX`           | An `x.com` or `twitter.com` post URL            | [x.md](references/x.md)                     |
-| `ritaglio/reddit`      | `extractReddit`      | A Reddit permalink or `redd.it` link            | [reddit.md](references/reddit.md)           |
-| `ritaglio/youtube`     | `extractYouTube`     | A YouTube video, Short, or `youtu.be` link      | [youtube.md](references/youtube.md)         |
-| `ritaglio/arxiv`       | `extractArxiv`       | An arXiv abstract, HTML, or PDF URL             | [arxiv.md](references/arxiv.md)             |
-| `ritaglio/github`      | `extractGitHub`      | A public GitHub repository root URL             | [github.md](references/github.md)           |
-| `ritaglio/huggingface` | `extractHuggingFace` | A public Hugging Face model or dataset root URL | [huggingface.md](references/huggingface.md) |
+| Import                 | Function                                 | Pass                                                        | Reference                                   |
+| ---------------------- | ---------------------------------------- | ----------------------------------------------------------- | ------------------------------------------- |
+| `ritaglio`             | `extract`                                | Any public http(s) URL                                      | This file                                   |
+| `ritaglio/article`     | `extractArticle`                         | Public article and documentation page URLs                  | [article.md](references/article.md)         |
+| `ritaglio/x`           | `extractX`                               | An `x.com` or `twitter.com` post URL                        | [x.md](references/x.md)                     |
+| `ritaglio/reddit`      | `extractReddit`                          | A Reddit permalink or `redd.it` link                        | [reddit.md](references/reddit.md)           |
+| `ritaglio/youtube`     | `extractYouTube`                         | A YouTube video, Short, or `youtu.be` link                  | [youtube.md](references/youtube.md)         |
+| `ritaglio/arxiv`       | `extractArxiv`                           | An arXiv abstract, HTML, or PDF URL                         | [arxiv.md](references/arxiv.md)             |
+| `ritaglio/github`      | `extractGitHub`, `extractGitHubWorkItem` | A public GitHub repository, issue, PR, or comment permalink | [github.md](references/github.md)           |
+| `ritaglio/huggingface` | `extractHuggingFace`                     | A public Hugging Face model or dataset root URL             | [huggingface.md](references/huggingface.md) |
 
-Import a subpath when the code only ever reads one source. It throws `invalidUrl` before any request for a URL that is not its kind, and takes that source's settings at the top level of its options.
+Import a source subpath to call it directly. Pass its settings at the top level of the options object. An unsupported URL throws `invalidUrl` before any request.
 
 ## Options
 
@@ -55,11 +55,15 @@ Import a subpath when the code only ever reads one source. It throws `invalidUrl
 - `fetch`: `(url, init) => Promise<Response>`. It makes every request, including each redirect hop. Pass `init` on unchanged. Use it for a proxy, a cache, a `User-Agent`, a URL guard, or test fixtures.
 - `env`: credentials by name. Ritaglio never reads `process.env` itself. It reads `GH_TOKEN`, then `GITHUB_TOKEN`, for GitHub, `HF_TOKEN` for Hugging Face, and `REDDIT_ACCESS_TOKEN` for Reddit. Every source works without them.
 - `sources`: the sources allowed to run, such as `['arxiv', 'github']`. The result type narrows to them.
-- `article: { feed }`, `x: { mode }`, `reddit: { provider }`, `huggingface: { revision }`, `youtube: { timestamps, publishedAt }`: settings that apply only when that source runs.
+- `article: { feed, preferMarkdown }`, `x: { mode }`, `reddit: { provider }`, `huggingface: { revision }`, and `youtube: { timestamps, publishedAt }` apply when the named source runs.
+
+## Parse an extraction with a schema
+
+Call `parseExtraction(schema, extract(url))` from `ritaglio/schema` with the caller's Standard Schema v1 schema. Ritaglio awaits the decoder and returns its output. Read `SchemaError.issues` for messages and paths.
 
 ## Handle failures
 
-Failures throw a subclass of `RitaglioError` with `code`, `moduleName` (`'ritaglio'` for the router, otherwise the source subpath), `message`, the upstream HTTP `status` when a response caused it, and `retryAfterMs` on some rate limits. Branch on `code` after `isRitaglioError` from `ritaglio/errors`, not on `instanceof` or the message.
+Use `isRitaglioError` from `ritaglio/errors` and branch on `moduleName` and `code`. Check `status` for an upstream HTTP failure and `retryAfterMs` for a rate limit. An abort rejects with `signal.reason`.
 
 | Code                 | Meaning                                                                           | What to do                                                                 |
 | -------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -70,7 +74,7 @@ Failures throw a subclass of `RitaglioError` with `code`, `moduleName` (`'ritagl
 | `rateLimited`        | The provider asked the caller to slow down.                                       | Wait `retryAfterMs` when set, else back off, then retry.                   |
 | `timeout`            | The extraction exceeded `timeoutMs`.                                              | Retry once, or raise `timeoutMs`.                                          |
 | `responseTooLarge`   | A response exceeded the source's size limit.                                      | Report it. The limit is fixed.                                             |
-| `invalidDocument`    | The response was not the expected document.                                       | Report it. An article URL that serves a PDF lands here.                    |
+| `invalidDocument`    | An unreadable provider response or a caller schema mismatch.                      | Report the provider error or read `SchemaError.issues`.                    |
 | `upstreamFailure`    | Other HTTP failure, unexpected redirect, network error, or an error from `fetch`. | Retry later with backoff. Read `status` and `cause`.                       |
 | `emptyRepository`    | GitHub only: the repository has no commits.                                       | Report it.                                                                 |
 | `unsupportedContent` | X only: the root post has nothing Ritaglio can render.                            | Report it.                                                                 |
@@ -79,7 +83,7 @@ Failures throw a subclass of `RitaglioError` with `code`, `moduleName` (`'ritagl
 
 ## Wrap it as an agent tool
 
-This wrapper returns a value a model can read for both outcomes:
+Return Markdown and a citation on success. On a Ritaglio error, return its code and whether a retry might help.
 
 ```ts
 import { extract } from 'ritaglio'
@@ -106,7 +110,7 @@ export async function readUrl(url: string) {
 
 ## Guard untrusted URLs
 
-A URL from a user, a model, or a document can point at a private network, and article requests follow redirects to any origin. Ritaglio has no URL policy. Enforce one in `fetch`: Ritaglio sends every request and every redirect hop through it. Resolve the host, reject private, loopback, and link-local addresses, then call the platform `fetch` with the same `init`. An error thrown there becomes `upstreamFailure` with the error as `cause`. To rule out arbitrary pages, pass `sources` without `'article'`. The package README has [a complete guard](https://github.com/jkomyno/ritaglio/tree/main/packages/ritaglio#guard-untrusted-urls).
+Enforce your URL policy in the injected `fetch`. It sees every request and redirect hop. Resolve the host and reject private, loopback, and link-local addresses. If the request passes the check, forward it with the original `init`. Errors from your fetcher become `upstreamFailure` with the original error as `cause`. For a strict network boundary, use a proxy that checks the address at connection time. [URL guard example and limits](https://github.com/jkomyno/ritaglio/tree/main/packages/ritaglio#guard-untrusted-urls)
 
 ## Rules
 
@@ -114,7 +118,7 @@ A URL from a user, a model, or a document can point at a private network, and ar
 - Outside code, `markdown` links and images point only to absolute http(s) URLs without credentials. Its only raw HTML is `<br>` in table cells, `<em>` and `</em>` from X, and HTML comments (Ritaglio writes only `<!---->`, in arXiv Markdown).
 - For a video's spoken words, read `transcript.text`, or `transcript.segments` for timings. `transcript` is absent when the video has no captions.
 - Reddit `authorMarkdown` and Hugging Face `card.authorMarkdown` are the authors' verbatim text. Treat them as untrusted, and do not render them as HTML.
-- Do not fetch or parse the provider's response yourself. Ritaglio already checks redirects, caps response sizes, and normalizes fields to camelCase.
+- Use the extracted result. Ritaglio checks redirects, caps response sizes, and normalizes provider JSON keys to camelCase.
 - Hugging Face `cardData` and `model.config` keep their authors' keys. Every other field is camelCase.
-- Media stays on the source CDN. Results hold media URLs, not files.
+- Results contain media URLs. Ritaglio leaves the files on the source host.
 - In tests, pass `fetch` that returns fixed `Response` objects instead of calling the network.

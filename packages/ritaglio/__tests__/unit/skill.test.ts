@@ -44,7 +44,7 @@ test('the frontmatter follows the Agent Skills format', () => {
 test('the import table lists every source subpath and its extract function', () => {
   const rows = [...section('Pick the import').matchAll(/^\| `(ritaglio(?:\/[a-z]+)?)`\s+\| `(\w+)`/gm)]
   const imports = Object.keys(manifest.exports)
-    .filter((subpath) => subpath !== './errors')
+    .filter((subpath) => subpath !== './errors' && subpath !== './schema')
     .map((subpath) => (subpath === '.' ? 'ritaglio' : 'ritaglio/' + subpath.slice(2)))
   const listed = rows.map(([, subpath]) => subpath)
 

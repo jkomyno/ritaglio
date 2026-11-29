@@ -10,6 +10,7 @@ import * as errors from 'ritaglio/errors'
 import * as github from 'ritaglio/github'
 import * as huggingface from 'ritaglio/huggingface'
 import * as reddit from 'ritaglio/reddit'
+import * as schema from 'ritaglio/schema'
 import * as x from 'ritaglio/x'
 import * as youtube from 'ritaglio/youtube'
 
@@ -23,6 +24,7 @@ const modules: Record<string, Record<string, unknown>> = {
   'ritaglio/github': github,
   'ritaglio/huggingface': huggingface,
   'ritaglio/reddit': reddit,
+  'ritaglio/schema': schema,
   'ritaglio/x': x,
   'ritaglio/youtube': youtube,
 }
@@ -112,6 +114,7 @@ test('every TypeScript sample type-checks against the public API', async () => {
           paths: {
             ritaglio: [source('index.ts')],
             'ritaglio/*': [source('*/index.ts')],
+            'zod/mini': [join(packageDirectory, 'node_modules/zod/mini')],
           },
         },
         files,

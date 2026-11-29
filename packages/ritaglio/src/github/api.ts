@@ -10,7 +10,7 @@ type Resource = 'repository' | 'commit' | 'readme'
 export function apiClient(
   session: Session,
   token: string | undefined,
-): (path: string, accept: string, resource: Resource) => Promise<string | undefined> {
+): (path: string, accept: string, resource?: Resource) => Promise<string | undefined> {
   const headers: Record<string, string> = { 'X-GitHub-Api-Version': '2022-11-28' }
 
   if (token) {
@@ -34,10 +34,10 @@ export function apiClient(
   }
 }
 
-function reject(response: Response, resource: Resource): GitHubError | undefined {
+function reject(response: Response, resource?: Resource): GitHubError | undefined {
   const { status, headers } = response
 
-  if (status === 404) {
+  if (status === 404 && resource) {
     return new GitHubError('unavailable', 'The public repository or its default branch is unavailable.', { status })
   }
 

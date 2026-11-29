@@ -5,6 +5,7 @@ export type UrlReference =
   | ArticleReference
   | ArxivReference
   | GitHubReference
+  | GitHubWorkItemReference
   | HuggingFaceReference
   | RedditReference
   | XReference
@@ -33,6 +34,17 @@ export interface GitHubReference {
   /** `github:` and the lowercased `owner/name`. */
   key: string
   repository: string
+  kind?: never
+}
+
+export interface GitHubWorkItemReference {
+  source: 'github'
+  /** Lowercased repository, issue or PR path, and any selected comment fragment. */
+  key: string
+  repository: string
+  kind: 'issue' | 'pullRequest'
+  number: number
+  anchor?: string
 }
 
 export interface HuggingFaceReference {

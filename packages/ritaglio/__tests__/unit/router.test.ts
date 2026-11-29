@@ -13,7 +13,7 @@ import {
 import type { ArticleExtraction } from 'ritaglio/article'
 import type { ArxivExtraction } from 'ritaglio/arxiv'
 import { ERROR_CODES, isRitaglioError, type RitaglioModuleName } from 'ritaglio/errors'
-import type { GitHubExtraction } from 'ritaglio/github'
+import type { GitHubExtraction, GitHubWorkItemExtraction } from 'ritaglio/github'
 import type { HuggingFaceExtraction } from 'ritaglio/huggingface'
 import type { RedditExtraction } from 'ritaglio/reddit'
 import type { XExtraction } from 'ritaglio/x'
@@ -57,6 +57,14 @@ describe('classify', () => {
       { source: 'github', key: 'github:jkomyno/ritaglio', repository: 'JKomyno/Ritaglio' },
     ],
     [
+      'https://github.com/JKomyno/Ritaglio/issues/41?ref=x#issuecomment-23',
+      { source: 'github', key: 'github:jkomyno/ritaglio/issues/41#issuecomment-23', repository: 'JKomyno/Ritaglio' },
+    ],
+    [
+      'https://github.com/JKomyno/Ritaglio/pull/41/files?ref=x#discussion_r23',
+      { source: 'github', key: 'github:jkomyno/ritaglio/pull/41#discussion_r23', repository: 'JKomyno/Ritaglio' },
+    ],
+    [
       'https://huggingface.co/openai/gpt-oss-20b',
       {
         source: 'huggingface',
@@ -94,7 +102,7 @@ describe('classify', () => {
   })
 
   test.each([
-    'https://github.com/example/project/issues/1',
+    'https://github.com/example/project/issues',
     'https://huggingface.co/spaces/a/b',
     'https://x.com/example/articles/123',
     'https://arxiv.org/abs/2506.11992v0',
@@ -117,7 +125,7 @@ describe('classify', () => {
     ['https://user@arxiv.org/abs/2506.11992', ['arxiv']],
     ['https://arxiv.org/pdf/2500.11992', ['arxiv']],
     ['https://arxiv.org/abs/2506.11992.pdf', ['arxiv']],
-    ['https://github.com/example/project/issues/1', ['github', 'arxiv']],
+    ['https://github.com/example/project/issues', ['github', 'arxiv']],
     ['ftp://example.org/file', undefined],
     ['https://user:secret@example.org/post', undefined],
     ['not a url', undefined],
@@ -244,7 +252,7 @@ describe('extract', () => {
 
   test('narrows the result to the allowed sources', () => {
     expectTypeOf(extract('https://arxiv.org/abs/2506.11992', { sources: ['arxiv', 'github'] })).toEqualTypeOf<
-      Promise<ArxivExtraction | GitHubExtraction>
+      Promise<ArxivExtraction | GitHubExtraction | GitHubWorkItemExtraction>
     >()
     expectTypeOf(extract('https://example.org/')).toEqualTypeOf<Promise<Extraction>>()
   })
@@ -267,7 +275,7 @@ test('every result carries the shared envelope, discriminated by source', () => 
 })
 
 test('the router and every source share one table of modules and codes', () => {
-  type SourceModule = Exclude<RitaglioModuleName, 'ritaglio'>
+  type SourceModule = Exclude<RitaglioModuleName, 'ritaglio' | 'ritaglio/schema'>
 
   expectTypeOf<SourceModule>().toEqualTypeOf<`ritaglio/${SourceId}`>()
   expect(ERROR_CODES.ritaglio).toBe(ROUTER_ERROR_CODES)

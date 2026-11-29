@@ -1,7 +1,7 @@
 import { matchArticleUrl } from './article/url'
 import { matchArxivUrl } from './arxiv/url'
 import { ERROR_CODES, RitaglioError } from './errors'
-import { matchGitHubUrl } from './github/url'
+import { matchGitHubUrl, matchGitHubWorkItemUrl } from './github/url'
 import { matchHuggingFaceUrl } from './huggingface/url'
 import { matchRedditUrl } from './reddit/url'
 import { matchXUrl } from './x/url'
@@ -10,7 +10,7 @@ import { matchYouTubeUrl } from './youtube/url'
 import type { ArticleExtraction, ArticleSettings } from './article/index'
 import type { ArxivExtraction } from './arxiv/index'
 import type { ErrorCodeTable } from './errors'
-import type { GitHubExtraction } from './github/index'
+import type { GitHubExtraction, GitHubWorkItemExtraction } from './github/index'
 import type { HuggingFaceExtraction, HuggingFaceSettings } from './huggingface/index'
 import type { CommonOptions, SourceId } from './internal/options'
 import type { UrlReference, UrlReferenceOf } from './internal/reference'
@@ -27,6 +27,7 @@ export type Extraction =
   | ArticleExtraction
   | ArxivExtraction
   | GitHubExtraction
+  | GitHubWorkItemExtraction
   | HuggingFaceExtraction
   | RedditExtraction
   | XExtraction
@@ -124,7 +125,12 @@ const run: { [S in SourceId]: (url: string, options: ExtractOptions) => Promise<
   article: async (url, options) =>
     (await import('./article/index')).extractArticle(url, { ...common(options), ...options.article }),
   arxiv: async (url, options) => (await import('./arxiv/index')).extractArxiv(url, common(options)),
-  github: async (url, options) => (await import('./github/index')).extractGitHub(url, common(options)),
+  github: async (url, options) => {
+    const { extractGitHub, extractGitHubWorkItem } = await import('./github/index')
+    const extractGitHubDocument = matchGitHubWorkItemUrl(url) ? extractGitHubWorkItem : extractGitHub
+
+    return extractGitHubDocument(url, common(options))
+  },
   huggingface: async (url, options) =>
     (await import('./huggingface/index')).extractHuggingFace(url, { ...common(options), ...options.huggingface }),
   reddit: async (url, options) =>

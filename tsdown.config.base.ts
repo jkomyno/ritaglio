@@ -8,6 +8,7 @@ export const baseConfig = {
   entry: {
     index: 'src/index.ts',
     errors: 'src/errors/index.ts',
+    schema: 'src/schema/index.ts',
     reddit: 'src/reddit/index.ts',
     article: 'src/article/index.ts',
     x: 'src/x/index.ts',
@@ -32,7 +33,18 @@ export const baseConfig = {
 
   // Built-in validation tools
   attw: {
-    entrypoints: ['.', './errors', './x', './arxiv', './github', './huggingface', './article', './reddit', './youtube'],
+    entrypoints: [
+      '.',
+      './errors',
+      './schema',
+      './x',
+      './arxiv',
+      './github',
+      './huggingface',
+      './article',
+      './reddit',
+      './youtube',
+    ],
     enabled: true,
     level: 'error',
     profile: 'esm-only',

@@ -1,6 +1,6 @@
 # Ritaglio
 
-Ritaglio is a TypeScript library that turns a public URL into Markdown and typed metadata. It reads web articles, X posts and threads, Reddit posts, YouTube videos with their transcripts, arXiv papers, GitHub repositories, and Hugging Face model and dataset cards.
+Ritaglio is a TypeScript library that turns public URLs into Markdown and typed metadata. Pass a web article, X or Reddit post, YouTube video, arXiv paper, GitHub repository, issue or pull request, or Hugging Face card. The result includes a URL you can cite.
 
 ```sh
 npm install ritaglio
@@ -15,41 +15,41 @@ console.log(doc.source, doc.title, doc.citationUrl)
 console.log(doc.markdown)
 ```
 
-The package README, [packages/ritaglio/README.md](packages/ritaglio/README.md), is the user guide, and npm shows the same page. It covers the result fields, how `extract` picks a source, options, error codes and what to do for each, a wrapper for agent tools, how to guard untrusted URLs, and each source.
+The package README is the npm user guide. It covers supported URLs, result fields, and how to use your own schema. [Ritaglio package README](packages/ritaglio/README.md)
 
 ## Repository layout
 
-| Path                                                                     | Contents                                                                                 |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| [`packages/ritaglio`](packages/ritaglio)                                 | The `ritaglio` npm package: `src/` has one directory per source, `__tests__/` the tests. |
-| [`packages/ritaglio/skills/ritaglio`](packages/ritaglio/skills/ritaglio) | The agent skill that ships in the package, for agents that use Ritaglio.                 |
-| [`.agents/skills`](.agents/skills)                                       | Skills for agents that change Ritaglio itself.                                           |
-| [`docs/x-provider.md`](docs/x-provider.md)                               | How FxEmbed returns X threads, with a query you can rerun.                               |
-| [`.changeset`](.changeset)                                               | Pending changelog entries.                                                               |
+| Path                                                                     | Contents                                                   |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| [`packages/ritaglio`](packages/ritaglio)                                 | Package source and tests.                                  |
+| [`packages/ritaglio/skills/ritaglio`](packages/ritaglio/skills/ritaglio) | The agent skill shipped on npm.                            |
+| [`.agents/skills`](.agents/skills)                                       | Skills for agents that change Ritaglio itself.             |
+| [`docs/x-provider.md`](docs/x-provider.md)                               | How FxEmbed returns X threads, with a query you can rerun. |
+| [`.changeset`](.changeset)                                               | Pending changelog entries.                                 |
 
 ## Develop
 
-Ritaglio pins its tools with mise: Bun 1.4.5 installs dependencies and runs the tests, and Node.js 24.11.0 is the runtime the package supports.
+Mise pins Bun 1.4.5 for development and Node.js 24.11.0 for testing the published build.
 
 ```sh
 mise install
 bun install --frozen-lockfile
 ```
 
-Run these from the repository root before you push:
+Run the following checks from the repository root before you push.
 
 | Command                 | Checks                                                                              |
 | ----------------------- | ----------------------------------------------------------------------------------- |
 | `bun run lint:ci`       | Formatting with oxfmt and lint rules with oxlint. `bun run lint` fixes what it can. |
-| `bun run typecheck`     | The sources and the tests with `tsc`.                                               |
-| `bun run test`          | The deterministic Bun tests. They inject `fetch` and never use the network.         |
+| `bun run typecheck`     | Type-check the source and tests with `tsc`.                                         |
+| `bun run test`          | Run the offline Bun tests with injected `fetch` responses.                          |
 | `bun run build`         | Builds `packages/ritaglio/build` with tsdown.                                       |
 | `bun run check:exports` | The packed exports with `attw`.                                                     |
 | `bun run test:node`     | The build on Node.js. Run it after `bun run build`.                                 |
 
-`bun run test:live` calls the real providers: FxEmbed, YouTube, arXiv, GitHub, Hugging Face, Arctic Shift, and article publishers. When `REDDIT_ACCESS_TOKEN` is set, the Reddit checks also run against Reddit's API. Run it only when you mean to.
+`bun run test:live` makes network requests to FxEmbed, YouTube, arXiv, GitHub, Hugging Face, Arctic Shift, and article publishers. The Reddit checks also call Reddit's API when you set `REDDIT_ACCESS_TOKEN`.
 
-To try the build by hand:
+To read a post with the Node.js build, run these commands.
 
 ```sh
 bun run build

@@ -1,23 +1,24 @@
-import { parseJson } from '../internal/json'
-import { asRecord } from '../internal/record'
 import { apiClient, GITHUB } from './api'
 import { GitHubError } from './error'
+import { parseRepository } from './payload'
 import { runExtraction } from '../internal/request'
 import { readReadme, type GitHubReadme } from './readme'
 import { escapeMarkdown } from '../internal/markdown'
 import { credential } from '../internal/options'
-import { matchGitHubUrl, repositoryName } from './url'
+import { matchGitHubRepositoryUrl } from './url'
 
 import type { ExtractionEnvelope } from '../internal/extraction'
 import type { CommonOptions } from '../internal/options'
 
 export { GitHubError, GITHUB_ERROR_CODES, type GitHubErrorCode } from './error'
 export type { GitHubReadme } from './readme'
+export { extractGitHubWorkItem, type GitHubComment, type GitHubWorkItemExtraction } from './work-item'
 
 /** Reads `env.GH_TOKEN`, then `env.GITHUB_TOKEN`, as the gh CLI does. */
 export interface ExtractGitHubOptions extends CommonOptions {}
 
 export interface GitHubExtraction extends ExtractionEnvelope<'github'> {
+  kind?: never
   repository: string
   description: string | null
   defaultBranch: string
@@ -27,36 +28,6 @@ export interface GitHubExtraction extends ExtractionEnvelope<'github'> {
   readme?: GitHubReadme
 }
 
-function metadata(text?: string) {
-  const value = asRecord(parseJson(text ?? 'null'))
-
-  if (value?.private === true || value?.visibility === 'internal') {
-    throw new GitHubError('unavailable', 'Expected a public repository.')
-  }
-
-  if (
-    value?.private !== false ||
-    typeof value.fullName !== 'string' ||
-    !repositoryName.test(value.fullName) ||
-    typeof value.defaultBranch !== 'string' ||
-    !value.defaultBranch ||
-    (value.description !== null && typeof value.description !== 'string') ||
-    !Array.isArray(value.topics) ||
-    !value.topics.every((topic: unknown): topic is string => typeof topic === 'string') ||
-    typeof value.stargazersCount !== 'number'
-  ) {
-    throw new GitHubError('invalidDocument', 'Invalid GitHub repository metadata.')
-  }
-
-  return {
-    repository: value.fullName,
-    defaultBranch: value.defaultBranch,
-    description: value.description,
-    topics: value.topics,
-    stars: value.stargazersCount,
-  }
-}
-
 /**
  * Extracts a public GitHub repository's metadata and its README at the default branch's current commit.
  *
@@ -64,7 +35,7 @@ function metadata(text?: string) {
  * for a repository without commits, or a shared transport code.
  */
 export async function extractGitHub(input: string, options: ExtractGitHubOptions = {}): Promise<GitHubExtraction> {
-  const requested = matchGitHubUrl(input)?.repository
+  const requested = matchGitHubRepositoryUrl(input)?.repository
 
   if (!requested) {
     throw new GitHubError('invalidUrl', 'Expected a public GitHub repository URL.')
@@ -72,7 +43,7 @@ export async function extractGitHub(input: string, options: ExtractGitHubOptions
 
   return runExtraction(GITHUB, options, async (session) => {
     const get = apiClient(session, credential(options.env, 'GH_TOKEN', 'GITHUB_TOKEN'))
-    const repo = metadata(await get('/repos/' + requested, 'application/vnd.github+json', 'repository'))
+    const repo = parseRepository(await get('/repos/' + requested, 'application/vnd.github+json', 'repository'))
     const base = '/repos/' + repo.repository
     const commit = (
       await get(base + '/commits/' + encodeURIComponent(repo.defaultBranch), 'application/vnd.github.sha', 'commit')

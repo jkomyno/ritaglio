@@ -1,12 +1,14 @@
 # `ritaglio/github`
 
-`extractGitHub(url, options)` reads a public repository's metadata and its README at the default branch's current commit. It accepts repository root URLs only. `extract` sends other GitHub URLs, such as issues, to `ritaglio/article`.
+`extractGitHub(url, options)` reads a public repository's metadata and its README at the default branch's current commit. `extractGitHubWorkItem(url, options)` reads a public issue or pull request. `extract` routes both kinds of URLs to GitHub.
 
-Fields beyond the shared ones: `repository` (`owner/name`, also the `title`), `description`, `defaultBranch`, `topics`, `stars`, `commit`, and `readme` (`path`, `sourceUrl`, `markdown`; absent without a README).
+Repository results include `repository` (`owner/name`), `description`, `defaultBranch`, `topics`, `stars`, and `commit`. The repository name is also the `title`. When the repository has a README, `readme` contains its `path`, `sourceUrl`, and `markdown`.
 
-Setting: none. Credentials: `env.GH_TOKEN`, then `env.GITHUB_TOKEN`.
+Ritaglio reads `env.GH_TOKEN` first and falls back to `env.GITHUB_TOKEN`.
 
 - `citationUrl` is `readme.sourceUrl`, pinned to `commit`, or the tree at `commit` when there is no README. `canonicalUrl` is the repository page.
 - `links` and `images` come from the README.
 - A repository without commits throws `emptyRepository`.
 - Anonymous requests share GitHub's low rate limit. On `rateLimited`, pass a token in `env`, or wait `retryAfterMs`.
+
+Issue and pull request results have `repository`, `number`, `author`, and `state`. Check `kind` for `'issue'` or `'pullRequest'` when using `extract`. A fragment such as `#issuecomment-123` or `#discussion_r123` selects one comment. Ritaglio returns its body in `comment.markdown` and includes it in the document. Cite the comment with `citationUrl`. A missing or mismatched comment throws `unavailable`.

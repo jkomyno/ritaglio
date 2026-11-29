@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { extractGitHub, type ExtractGitHubOptions } from 'ritaglio/github'
+import { extract } from 'ritaglio'
+import { extractGitHub, extractGitHubWorkItem, type ExtractGitHubOptions } from 'ritaglio/github'
 
 const repo = 'https://github.com/example/project'
 const api = 'https://api.github.com/repos/example/project'
@@ -128,4 +129,133 @@ test.each([
   )
 
   expect(result).toMatchObject({ code })
+})
+
+const issue = {
+  number: 41,
+  title: 'Read the docs',
+  body: 'Read [the manual](../wiki).',
+  user: { login: 'alice' },
+  state: 'open',
+  html_url: repo + '/issues/41',
+}
+
+test('reads a GitHub issue and its selected conversation comment directly', async () => {
+  const requestsSeen: string[] = []
+  const comment = issue.html_url + '#issuecomment-9000000001'
+  const doc = await extractGitHubWorkItem(comment, {
+    fetch: async (url) => {
+      requestsSeen.push(url)
+
+      if (url === api + '/issues/41') {
+        return Response.json(issue)
+      }
+
+      return Response.json({
+        id: 9_000_000_001,
+        issue_url: api + '/issues/41',
+        user: { login: 'bob' },
+        body: '**Agreed.**',
+      })
+    },
+  })
+
+  expect(requestsSeen).toEqual([api + '/issues/41', api + '/issues/comments/9000000001'])
+  expect(doc).toMatchObject({
+    kind: 'issue',
+    title: 'Read the docs',
+    repository: 'example/project',
+    number: 41,
+    author: 'alice',
+    state: 'open',
+    canonicalUrl: issue.html_url,
+    citationUrl: comment,
+    links: [repo + '/wiki'],
+    comment: { kind: 'conversation', id: '9000000001', author: 'bob', url: comment, markdown: '**Agreed.**' },
+  })
+  expect(doc.markdown).toContain('**Agreed.**')
+})
+
+test('routes a merged PR files permalink to GitHub and reads its selected review comment', async () => {
+  const pull = repo + '/pull/41'
+  const requestsSeen: string[] = []
+  const doc = await extract(pull + '/files?tracking=1#discussion_r501', {
+    sources: ['github'],
+    fetch: async (url) => {
+      requestsSeen.push(url)
+
+      return url === api + '/pulls/41'
+        ? Response.json({ ...issue, html_url: pull, state: 'closed', merged: true })
+        : Response.json({
+            id: 501,
+            pull_request_url: api + '/pulls/41',
+            user: null,
+            body: 'Please rename this.',
+            path: 'src/index.ts',
+            line: 50,
+          })
+    },
+  })
+
+  expect(requestsSeen).toEqual([api + '/pulls/41', api + '/pulls/comments/501'])
+  expect(doc).toMatchObject({
+    source: 'github',
+    kind: 'pullRequest',
+    state: 'merged',
+    canonicalUrl: pull,
+    citationUrl: pull + '#discussion_r501',
+    comment: { kind: 'review', author: null, path: 'src/index.ts', line: 50, markdown: 'Please rename this.' },
+  })
+})
+
+test.each([
+  [repo + '/pull/41', { html_url: repo + '/pull/41', merged: 'true' }],
+  [issue.html_url, { html_url: repo + '/pull/41', pull_request: { merged_at: 'yesterday' } }],
+] as const)('rejects malformed merge data for %s', async (url, mergeFields) => {
+  const doc = extractGitHubWorkItem(url, {
+    fetch: async () => Response.json({ ...issue, state: 'closed', ...mergeFields }),
+  })
+
+  expect(await doc.catch((error: unknown) => error)).toMatchObject({ code: 'invalidDocument' })
+})
+
+test.each([
+  ['2026-11-26T00:17:59Z', 'merged'],
+  [null, 'closed'],
+] as const)('resolves a PR through the issues endpoint (merged_at: %s)', async (mergedAt, state) => {
+  const pull = repo + '/pull/41'
+  const doc = await extractGitHubWorkItem(issue.html_url, {
+    fetch: async () =>
+      Response.json({ ...issue, html_url: pull, state: 'closed', pull_request: { merged_at: mergedAt } }),
+  })
+
+  expect(doc).toMatchObject({ kind: 'pullRequest', state, canonicalUrl: pull, citationUrl: pull })
+})
+
+test('rejects a comment that belongs to a different issue', async () => {
+  const doc = extractGitHubWorkItem(issue.html_url + '#issuecomment-20', {
+    fetch: async (url) =>
+      Response.json(
+        url === api + '/issues/41'
+          ? issue
+          : { id: 20, issue_url: api + '/issues/42', user: { login: 'bob' }, body: 'Other issue.' },
+      ),
+  })
+
+  expect(await doc.catch((error: unknown) => error)).toMatchObject({ code: 'unavailable' })
+})
+
+test('checks repository visibility before using a caller token to read a work item', async () => {
+  const requestsSeen: string[] = []
+  const doc = extractGitHubWorkItem(issue.html_url, {
+    env: { GH_TOKEN: 'fixture-only' },
+    fetch: async (url) => {
+      requestsSeen.push(url)
+
+      return Response.json({ private: true, visibility: 'private' })
+    },
+  })
+
+  expect(await doc.catch((error: unknown) => error)).toMatchObject({ code: 'unavailable' })
+  expect(requestsSeen).toEqual([api])
 })
