@@ -32,7 +32,15 @@ async function buildConfig(): Promise<BuildConfig> {
   return { entry: { ...config.entry }, entrypoints: config.attw.entrypoints }
 }
 
-const SOURCES = ['article', 'arxiv', 'github', 'huggingface', 'reddit', 'x'] as const satisfies readonly SourceId[]
+const SOURCES = [
+  'article',
+  'arxiv',
+  'github',
+  'huggingface',
+  'reddit',
+  'x',
+  'youtube',
+] as const satisfies readonly SourceId[]
 
 /** One URL each source accepts. */
 const EXAMPLES: Record<SourceId, string> = {
@@ -42,6 +50,7 @@ const EXAMPLES: Record<SourceId, string> = {
   huggingface: 'https://huggingface.co/openai/gpt-oss-20b',
   reddit: 'https://redd.it/abc123',
   x: 'https://x.com/i/status/1',
+  youtube: 'https://youtu.be/dQw4w9WgXcQ',
 }
 
 test('SourceId lists every source', () => {

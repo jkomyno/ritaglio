@@ -1,4 +1,10 @@
-import { escapeMarkdown, formatDestination, longestBacktickRun, wrapInlineCode } from '../internal/markdown'
+import {
+  escapeLineLeadingBlockMarker,
+  escapeMarkdown,
+  formatDestination,
+  longestBacktickRun,
+  wrapInlineCode,
+} from '../internal/markdown'
 import { partitionSpannedText } from './spans'
 import type { XBlock, XInlineSpan, XMedia, XPost } from './types'
 
@@ -113,39 +119,6 @@ function renderBlock(block: XBlock): string {
     default:
       return block.type satisfies never
   }
-}
-
-// Matches a line-leading ATX heading or unordered-list bullet so plain text
-// that merely starts with "# " or "- " (common in real post text) doesn't
-// get reinterpreted as a different block type by downstream Markdown
-// renderers. `*`, `+`, and `_` markers are already covered by
-// escapeMarkdown's global character escape.
-const HEADING_OR_BULLET_RE = /^( {0,3})(#{1,6}|-)(?=[ \t]|$)/
-// Ordered-list marker: escape the "." or ")" delimiter, not the leading
-// digits -- CommonMark backslash-escapes only apply to ASCII punctuation.
-const ORDERED_LIST_RE = /^( {0,3})(\d{1,9})([.)])(?=[ \t]|$)/
-
-function escapeLineLeadingBlockMarker(line: string): string {
-  const headingOrBullet = HEADING_OR_BULLET_RE.exec(line)
-
-  if (headingOrBullet) {
-    const indent = headingOrBullet[1] ?? ''
-
-    return `${indent}\\${line.slice(indent.length)}`
-  }
-
-  const ordered = ORDERED_LIST_RE.exec(line)
-
-  if (ordered) {
-    const indent = ordered[1] ?? ''
-    const digits = ordered[2] ?? ''
-    const delimiter = ordered[3] ?? ''
-    const rest = line.slice(indent.length + digits.length + delimiter.length)
-
-    return `${indent}${digits}\\${delimiter}${rest}`
-  }
-
-  return line
 }
 
 function isListBlock(block: XBlock): boolean {

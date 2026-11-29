@@ -13,6 +13,7 @@ import { extractGitHub, GITHUB_ERROR_CODES, GitHubError, type GitHubErrorCode } 
 import { extractHuggingFace, HUGGINGFACE_ERROR_CODES, HuggingFaceError } from 'ritaglio/huggingface'
 import { extractReddit, REDDIT_ERROR_CODES, RedditError } from 'ritaglio/reddit'
 import { extractX, X_ERROR_CODES, XError, type XErrorCode } from 'ritaglio/x'
+import { extractYouTube, YOUTUBE_ERROR_CODES, YouTubeError } from 'ritaglio/youtube'
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -101,6 +102,17 @@ const sources: [string, Source][] = [
       extract: async (options) => extractX('https://x.com/i/status/1', options),
       // FxEmbed answers 401 and 403 for protected posts.
       denied: { 401: 'unavailable', 403: 'unavailable' },
+    },
+  ],
+  [
+    'youtube',
+    {
+      moduleName: 'ritaglio/youtube',
+      error: YouTubeError,
+      codes: YOUTUBE_ERROR_CODES,
+      contentType: 'application/json',
+      extract: async (options) => extractYouTube('https://www.youtube.com/watch?v=dQw4w9WgXcQ', options),
+      denied: accessDenied,
     },
   ],
 ]

@@ -17,6 +17,7 @@ import type { GitHubExtraction } from 'ritaglio/github'
 import type { HuggingFaceExtraction } from 'ritaglio/huggingface'
 import type { RedditExtraction } from 'ritaglio/reddit'
 import type { XExtraction } from 'ritaglio/x'
+import type { YouTubeExtraction } from 'ritaglio/youtube'
 
 const missing = async () => new Response(null, { status: 404 })
 
@@ -69,6 +70,10 @@ describe('classify', () => {
       { source: 'huggingface', key: 'huggingface:dataset:HuggingFaceFW/fineweb', repoType: 'dataset' },
     ],
     [
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s',
+      { source: 'youtube', key: 'youtube:dQw4w9WgXcQ', id: 'dQw4w9WgXcQ' },
+    ],
+    [
       'https://example.org/post?id=1#comments',
       {
         source: 'article',
@@ -94,6 +99,7 @@ describe('classify', () => {
     'https://x.com/example/articles/123',
     'https://arxiv.org/abs/2506.11992v0',
     'https://www.reddit.com/r/example/',
+    'https://www.youtube.com/@channel',
   ])('sends %s, a page its host source does not extract, to article', (url) => {
     expect(classify(url)?.source).toBe('article')
   })
@@ -148,6 +154,7 @@ describe('extract', () => {
     ['https://arxiv.org/abs/2506.11992', 'ritaglio/arxiv'],
     ['https://github.com/example/project', 'ritaglio/github'],
     ['https://huggingface.co/example/demo', 'ritaglio/huggingface'],
+    ['https://youtu.be/dQw4w9WgXcQ', 'ritaglio/youtube'],
     ['https://example.org/post', 'ritaglio/article'],
   ] as const)('runs the source of %s and keeps its error', async (url, moduleName) => {
     const error = await extract(url, { fetch: missing }).catch((failure: unknown) => failure)
@@ -248,12 +255,14 @@ test('every result carries the shared envelope, discriminated by source', () => 
   expectTypeOf<ExtractionOf<'article'>>().toEqualTypeOf<ArticleExtraction>()
   expectTypeOf<ExtractionOf<'reddit'>>().toEqualTypeOf<RedditExtraction>()
   expectTypeOf<ExtractionOf<'huggingface'>>().toEqualTypeOf<HuggingFaceExtraction>()
+  expectTypeOf<ExtractionOf<'youtube'>>().toEqualTypeOf<YouTubeExtraction>()
   expectTypeOf<ArticleExtraction>().toMatchTypeOf<ExtractionEnvelope<'article'>>()
   expectTypeOf<ArxivExtraction>().toMatchTypeOf<ExtractionEnvelope<'arxiv'>>()
   expectTypeOf<GitHubExtraction>().toMatchTypeOf<ExtractionEnvelope<'github'>>()
   expectTypeOf<HuggingFaceExtraction>().toMatchTypeOf<ExtractionEnvelope<'huggingface'>>()
   expectTypeOf<RedditExtraction>().toMatchTypeOf<ExtractionEnvelope<'reddit'>>()
   expectTypeOf<XExtraction>().toMatchTypeOf<ExtractionEnvelope<'x'>>()
+  expectTypeOf<YouTubeExtraction>().toMatchTypeOf<ExtractionEnvelope<'youtube'>>()
   expectTypeOf<Extraction['source']>().toEqualTypeOf<SourceId>()
 })
 

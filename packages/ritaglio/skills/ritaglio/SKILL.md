@@ -1,6 +1,6 @@
 ---
 name: ritaglio
-description: Extract readable Markdown and metadata from a public URL with the ritaglio npm package. Covers web articles, X or Twitter posts and threads, Reddit posts, arXiv papers, GitHub repositories, and Hugging Face model and dataset cards. Use when code needs to turn a link into Markdown, cite a paper or repository, read a post or thread, wrap URL reading as an agent tool, or handle a RitaglioError code. Do not use for changing Ritaglio itself.
+description: Extract readable Markdown and metadata from a public URL with the ritaglio npm package. Covers web articles, X or Twitter posts and threads, Reddit posts, YouTube video transcripts, arXiv papers, GitHub repositories, and Hugging Face model and dataset cards. Use when code needs to turn a link into Markdown, cite a paper or repository, read a post or thread, get a video transcript, wrap URL reading as an agent tool, or handle a RitaglioError code. Do not use for changing Ritaglio itself.
 ---
 
 # Extracting a URL with Ritaglio
@@ -20,7 +20,7 @@ console.log(doc.markdown)
 
 Every result has these fields:
 
-- `source`: `'article'`, `'arxiv'`, `'github'`, `'huggingface'`, `'reddit'`, or `'x'`. Check it before reading the fields of one source.
+- `source`: `'article'`, `'arxiv'`, `'github'`, `'huggingface'`, `'reddit'`, `'x'`, or `'youtube'`. Check it before reading the fields of one source.
 - `schemaVersion`: `1`. It changes only when a result type changes incompatibly.
 - `canonicalUrl`: the public page. `citationUrl`: the URL to cite, pinned to a version or commit when the provider has one.
 - `title`: never empty.
@@ -29,7 +29,7 @@ Every result has these fields:
 
 The source-specific fields sit next to them. The reference file of each source lists them.
 
-`classify(url)` names the source and a stable `key` for caching, with no request. `extract` uses the same rule: the first dedicated source that accepts the URL wins, in the order x, reddit, arxiv, github, huggingface. Any other http(s) URL is an article. That includes a GitHub issue URL and an `http://` URL on a dedicated host, because the dedicated sources accept `https://` only.
+`classify(url)` names the source and a stable `key` for caching, with no request. `extract` uses the same rule: the first dedicated source that accepts the URL wins, in the order x, reddit, youtube, arxiv, github, huggingface. Any other http(s) URL is an article. That includes a GitHub issue URL and an `http://` URL on a dedicated host, because the dedicated sources accept `https://` only.
 
 ## Pick the import
 
@@ -39,6 +39,7 @@ The source-specific fields sit next to them. The reference file of each source l
 | `ritaglio/article`     | `extractArticle`     | Any public HTML article URL                     | [article.md](references/article.md)         |
 | `ritaglio/x`           | `extractX`           | An `x.com` or `twitter.com` post URL            | [x.md](references/x.md)                     |
 | `ritaglio/reddit`      | `extractReddit`      | A Reddit permalink or `redd.it` link            | [reddit.md](references/reddit.md)           |
+| `ritaglio/youtube`     | `extractYouTube`     | A YouTube video, Short, or `youtu.be` link      | [youtube.md](references/youtube.md)         |
 | `ritaglio/arxiv`       | `extractArxiv`       | An arXiv abstract, HTML, or PDF URL             | [arxiv.md](references/arxiv.md)             |
 | `ritaglio/github`      | `extractGitHub`      | A public GitHub repository root URL             | [github.md](references/github.md)           |
 | `ritaglio/huggingface` | `extractHuggingFace` | A public Hugging Face model or dataset root URL | [huggingface.md](references/huggingface.md) |
@@ -54,7 +55,7 @@ Import a subpath when the code only ever reads one source. It throws `invalidUrl
 - `fetch`: `(url, init) => Promise<Response>`. It makes every request, including each redirect hop. Pass `init` on unchanged. Use it for a proxy, a cache, a `User-Agent`, a URL guard, or test fixtures.
 - `env`: credentials by name. Ritaglio never reads `process.env` itself. It reads `GH_TOKEN`, then `GITHUB_TOKEN`, for GitHub, `HF_TOKEN` for Hugging Face, and `REDDIT_ACCESS_TOKEN` for Reddit. Every source works without them.
 - `sources`: the sources allowed to run, such as `['arxiv', 'github']`. The result type narrows to them.
-- `article: { feed }`, `x: { mode }`, `reddit: { provider }`, `huggingface: { revision }`: settings that apply only when that source runs.
+- `article: { feed }`, `x: { mode }`, `reddit: { provider }`, `huggingface: { revision }`, `youtube: { timestamps }`: settings that apply only when that source runs.
 
 ## Handle failures
 
@@ -111,6 +112,7 @@ A URL from a user, a model, or a document can point at a private network, and ar
 
 - Use `markdown` as the readable text and cite `citationUrl`.
 - Outside code, `markdown` links and images point only to absolute http(s) URLs without credentials. Its only raw HTML is `<br>` in table cells, `<em>` and `</em>` from X, and HTML comments (Ritaglio writes only `<!---->`, in arXiv Markdown).
+- For a video's spoken words, read `transcript.text`, or `transcript.segments` for timings. `transcript` is absent when the video has no captions.
 - Reddit `authorMarkdown` and Hugging Face `card.authorMarkdown` are the authors' verbatim text. Treat them as untrusted, and do not render them as HTML.
 - Do not fetch or parse the provider's response yourself. Ritaglio already checks redirects, caps response sizes, and normalizes fields to camelCase.
 - Hugging Face `cardData` and `model.config` keep their authors' keys. Every other field is camelCase.

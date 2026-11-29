@@ -8,6 +8,7 @@ export type UrlReference =
   | HuggingFaceReference
   | RedditReference
   | XReference
+  | YouTubeReference
 
 export type UrlReferenceOf<S extends SourceId> = Extract<UrlReference, { source: S }>
 
@@ -55,4 +56,11 @@ export interface XReference {
   key: string
   id: string
   handle?: string
+}
+
+export interface YouTubeReference {
+  source: 'youtube'
+  /** `youtube:` and the 11-character video id, whose case matters. */
+  key: string
+  id: string
 }

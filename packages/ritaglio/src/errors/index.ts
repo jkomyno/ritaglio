@@ -51,6 +51,7 @@ export interface ErrorCodeTable {
   readonly 'ritaglio/reddit': typeof EXTRACTION_ERROR_CODES
   /** Adds `unsupportedContent`: the post has no text, media, or article content Ritaglio can render. */
   readonly 'ritaglio/x': readonly [...typeof EXTRACTION_ERROR_CODES, 'unsupportedContent']
+  readonly 'ritaglio/youtube': typeof EXTRACTION_ERROR_CODES
 }
 
 /** The one list of modules and their codes. Every per-source `*_ERROR_CODES` list derives from it. */
@@ -62,6 +63,7 @@ export const ERROR_CODES: ErrorCodeTable = Object.freeze({
   'ritaglio/huggingface': EXTRACTION_ERROR_CODES,
   'ritaglio/reddit': EXTRACTION_ERROR_CODES,
   'ritaglio/x': Object.freeze([...EXTRACTION_ERROR_CODES, 'unsupportedContent'] as const),
+  'ritaglio/youtube': EXTRACTION_ERROR_CODES,
 })
 
 /** The package entry that raised an error: `ritaglio` for the router, else the source's subpath. */

@@ -11,6 +11,7 @@ import { extractGitHub, GitHubError } from 'ritaglio/github'
 import { extractHuggingFace, HuggingFaceError } from 'ritaglio/huggingface'
 import { extractReddit, RedditError } from 'ritaglio/reddit'
 import { extractX, XError } from 'ritaglio/x'
+import { extractYouTube, YouTubeError } from 'ritaglio/youtube'
 
 type Extract = (url: string, options: { fetch: (url: string) => Promise<Response> }) => Promise<unknown>
 
@@ -21,6 +22,7 @@ const sources: [string, Extract, string][] = [
   ['ritaglio/huggingface', extractHuggingFace, 'https://huggingface.co/openai/gpt-oss-20b'],
   ['ritaglio/reddit', extractReddit, 'https://redd.it/1y6f4ms'],
   ['ritaglio/x', extractX, 'https://x.com/i/status/1'],
+  ['ritaglio/youtube', extractYouTube, 'https://youtu.be/dQw4w9WgXcQ'],
 ]
 
 for (const [moduleName, extractSource, url] of sources) {
@@ -73,6 +75,7 @@ const routed: [string, string, abstract new (...args: never[]) => RitaglioError]
   ['https://huggingface.co/openai/gpt-oss-20b', 'ritaglio/huggingface', HuggingFaceError],
   ['https://redd.it/1y6f4ms', 'ritaglio/reddit', RedditError],
   ['https://x.com/i/status/1', 'ritaglio/x', XError],
+  ['https://youtu.be/dQw4w9WgXcQ', 'ritaglio/youtube', YouTubeError],
 ]
 
 for (const [url, moduleName, ErrorClass] of routed) {
@@ -99,7 +102,9 @@ test('ritaglio throws its RouterError from the shared errors module', async () =
 })
 
 const build = new URL('../../build/', import.meta.url)
-const SOURCE_ENTRIES = ['article', 'arxiv', 'github', 'huggingface', 'reddit', 'x'].map((name) => './' + name + '.mjs')
+const SOURCE_ENTRIES = ['article', 'arxiv', 'github', 'huggingface', 'reddit', 'x', 'youtube'].map(
+  (name) => './' + name + '.mjs',
+)
 
 /** Every module the built root entry loads before any extraction, following static imports through shared chunks. */
 async function staticGraph(entry: string): Promise<Set<string>> {

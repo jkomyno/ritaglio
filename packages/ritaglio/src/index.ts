@@ -5,6 +5,7 @@ import { matchGitHubUrl } from './github/url'
 import { matchHuggingFaceUrl } from './huggingface/url'
 import { matchRedditUrl } from './reddit/url'
 import { matchXUrl } from './x/url'
+import { matchYouTubeUrl } from './youtube/url'
 
 import type { ArticleExtraction, ArticleSettings } from './article/index'
 import type { ArxivExtraction } from './arxiv/index'
@@ -15,6 +16,7 @@ import type { CommonOptions, SourceId } from './internal/options'
 import type { UrlReference, UrlReferenceOf } from './internal/reference'
 import type { RedditExtraction, RedditSettings } from './reddit/index'
 import type { XExtraction, XSettings } from './x/index'
+import type { YouTubeExtraction, YouTubeSettings } from './youtube/index'
 
 export type { ExtractionEnvelope } from './internal/extraction'
 export type { CommonOptions, CredentialEnv, Fetch, SourceId } from './internal/options'
@@ -28,6 +30,7 @@ export type Extraction =
   | HuggingFaceExtraction
   | RedditExtraction
   | XExtraction
+  | YouTubeExtraction
 
 /** The result of one source. */
 export type ExtractionOf<S extends SourceId> = Extract<Extraction, { source: S }>
@@ -42,6 +45,7 @@ export interface ExtractOptions<S extends SourceId = SourceId> extends CommonOpt
   readonly x?: XSettings | undefined
   readonly reddit?: RedditSettings | undefined
   readonly huggingface?: HuggingFaceSettings | undefined
+  readonly youtube?: YouTubeSettings | undefined
 }
 
 /** Every code a `RouterError` can carry: `invalidUrl` and `invalidOptions`. */
@@ -62,10 +66,11 @@ const matchers: { [S in SourceId]: (url: string) => UrlReferenceOf<S> | undefine
   huggingface: matchHuggingFaceUrl,
   reddit: matchRedditUrl,
   x: matchXUrl,
+  youtube: matchYouTubeUrl,
 }
 
 /** Dedicated sources first. Article accepts any other http(s) URL. */
-const ROUTE_ORDER: readonly SourceId[] = ['x', 'reddit', 'arxiv', 'github', 'huggingface', 'article']
+const ROUTE_ORDER: readonly SourceId[] = ['x', 'reddit', 'youtube', 'arxiv', 'github', 'huggingface', 'article']
 
 function isSourceId(value: unknown): value is SourceId {
   return typeof value === 'string' && Object.hasOwn(matchers, value)
@@ -125,6 +130,8 @@ const run: { [S in SourceId]: (url: string, options: ExtractOptions) => Promise<
   reddit: async (url, options) =>
     (await import('./reddit/index')).extractReddit(url, { ...common(options), ...options.reddit }),
   x: async (url, options) => (await import('./x/index')).extractX(url, { ...common(options), ...options.x }),
+  youtube: async (url, options) =>
+    (await import('./youtube/index')).extractYouTube(url, { ...common(options), ...options.youtube }),
 }
 
 /**

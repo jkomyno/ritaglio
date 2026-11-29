@@ -14,6 +14,7 @@ export const baseConfig = {
     arxiv: 'src/arxiv/index.ts',
     github: 'src/github/index.ts',
     huggingface: 'src/huggingface/index.ts',
+    youtube: 'src/youtube/index.ts',
   },
   outDir: 'build',
 
@@ -31,7 +32,7 @@ export const baseConfig = {
 
   // Built-in validation tools
   attw: {
-    entrypoints: ['.', './errors', './x', './arxiv', './github', './huggingface', './article', './reddit'],
+    entrypoints: ['.', './errors', './x', './arxiv', './github', './huggingface', './article', './reddit', './youtube'],
     enabled: true,
     level: 'error',
     profile: 'esm-only',

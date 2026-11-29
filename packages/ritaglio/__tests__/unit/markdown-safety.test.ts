@@ -6,6 +6,7 @@ import { extractGitHub } from 'ritaglio/github'
 import { extractHuggingFace } from 'ritaglio/huggingface'
 import { extractReddit } from 'ritaglio/reddit'
 import { extractX } from 'ritaglio/x'
+import { extractYouTube } from 'ritaglio/youtube'
 
 const redditUrl = 'https://www.reddit.com/r/example/comments/abc123/results/'
 const post = {
@@ -264,5 +265,27 @@ describe('every source keeps raw HTML and unsafe destinations out of its Markdow
     })
 
     expect(violations(doc.markdown)).toEqual([])
+  })
+
+  test('youtube', async () => {
+    const id = 'dQw4w9WgXcQ'
+    const doc = await extractYouTube('https://youtu.be/' + id, {
+      fetch: async (input) =>
+        input.includes('/api/timedtext')
+          ? Response.json({ events: [{ tStartMs: 0, segs: [{ utf8: hostile }] }] })
+          : Response.json({
+              playabilityStatus: { status: 'OK' },
+              videoDetails: { videoId: id, title: '<b>T</b>', author: 'A', channelId: 'C', shortDescription: hostile },
+              captions: {
+                playerCaptionsTracklistRenderer: {
+                  captionTracks: [{ baseUrl: 'https://www.youtube.com/api/timedtext?lang=en', languageCode: 'en' }],
+                },
+              },
+            }),
+    })
+
+    expect(doc.transcript?.text).toBeDefined()
+    expect(violations(doc.markdown)).toEqual([])
+    expect(doc.links.every((link) => link.startsWith('https://'))).toBe(true)
   })
 })

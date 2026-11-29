@@ -1,6 +1,6 @@
 # Ritaglio
 
-Ritaglio turns a public URL into Markdown and typed metadata. It reads web articles, X posts and threads, Reddit posts, arXiv papers, GitHub repositories, and Hugging Face model and dataset cards. It runs server-side, without a browser.
+Ritaglio turns a public URL into Markdown and typed metadata. It reads web articles, X posts and threads, Reddit posts, YouTube videos with their transcripts, arXiv papers, GitHub repositories, and Hugging Face model and dataset cards. It runs server-side, without a browser.
 
 - [Quick start](#quick-start)
 - [Read the result](#read-the-result)
@@ -9,7 +9,7 @@ Ritaglio turns a public URL into Markdown and typed metadata. It reads web artic
 - [Handle errors](#handle-errors)
 - [Call Ritaglio from an agent tool](#call-ritaglio-from-an-agent-tool)
 - [Guard untrusted URLs](#guard-untrusted-urls)
-- [Sources](#sources): [articles](#web-articles), [X](#x-posts-articles-and-threads), [Reddit](#reddit-posts), [arXiv](#arxiv-papers), [GitHub](#github-repositories), [Hugging Face](#hugging-face-models-and-datasets)
+- [Sources](#sources): [articles](#web-articles), [X](#x-posts-articles-and-threads), [Reddit](#reddit-posts), [YouTube](#youtube-videos), [arXiv](#arxiv-papers), [GitHub](#github-repositories), [Hugging Face](#hugging-face-models-and-datasets)
 - [Network rules](#network-rules)
 - [Agent skill](#agent-skill)
 
@@ -38,16 +38,16 @@ Ritaglio ships ESM only and runs on Node.js 24.11 or later and on Bun. Its one r
 
 Every result has the same eight fields, whatever its source:
 
-| Field           | Type       | Value                                                                                                                 |
-| --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------- |
-| `source`        | `SourceId` | `'article'`, `'arxiv'`, `'github'`, `'huggingface'`, `'reddit'`, or `'x'`. Check it to read the fields of one source. |
-| `schemaVersion` | `1`        | The version of the result shape. It changes only when a result type changes incompatibly.                             |
-| `canonicalUrl`  | `string`   | The document's public page, not pinned to a version or commit.                                                        |
-| `citationUrl`   | `string`   | The URL to cite. It is pinned to a version or commit when the provider offers one.                                    |
-| `title`         | `string`   | Never empty.                                                                                                          |
-| `markdown`      | `string`   | The readable document. See [Markdown safety](#markdown-safety).                                                       |
-| `links`         | `string[]` | Unique http(s) link destinations from the content, in order of first appearance. Images are not included.             |
-| `images`        | `string[]` | Unique http(s) image URLs embedded in `markdown`, in order of first appearance.                                       |
+| Field           | Type       | Value                                                                                                                              |
+| --------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `source`        | `SourceId` | `'article'`, `'arxiv'`, `'github'`, `'huggingface'`, `'reddit'`, `'x'`, or `'youtube'`. Check it to read the fields of one source. |
+| `schemaVersion` | `1`        | The version of the result shape. It changes only when a result type changes incompatibly.                                          |
+| `canonicalUrl`  | `string`   | The document's public page, not pinned to a version or commit.                                                                     |
+| `citationUrl`   | `string`   | The URL to cite. It is pinned to a version or commit when the provider offers one.                                                 |
+| `title`         | `string`   | Never empty.                                                                                                                       |
+| `markdown`      | `string`   | The readable document. See [Markdown safety](#markdown-safety).                                                                    |
+| `links`         | `string[]` | Unique http(s) link destinations from the content, in order of first appearance. Images are not included.                          |
+| `images`        | `string[]` | Unique http(s) image URLs embedded in `markdown`, in order of first appearance.                                                    |
 
 The fields of each source sit next to these, at the top level. `source` discriminates the `Extraction` union, so a check on it narrows the type:
 
@@ -82,14 +82,15 @@ classify('ftp://example.org/file')
 
 The sources below are tried in this order. The first one that accepts the URL wins:
 
-| Order | Source        | Accepts                                                                                                                                              | `key`                                       |
-| ----- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| 1     | `x`           | `https://` on `x.com` or `twitter.com` (with or without `www.`): `/{handle}/status/{id}`, `/i/status/{id}`, or `/{handle}/article/{id}`              | `x:{id}`                                    |
-| 2     | `reddit`      | `https://` on `reddit.com` (`www.`, `old.`, `new.`, `np.`): `/r/{subreddit}/comments/{id}[/{slug}]` or `/comments/{id}`. Also `https://redd.it/{id}` | `reddit:{id}`, lowercased                   |
-| 3     | `arxiv`       | `https://` on `arxiv.org` (with or without `www.`): `/abs/{id}`, `/html/{id}`, or `/pdf/{id}`, with an optional `v{n}` and, for PDF, `.pdf`          | `arxiv:{id}` or `arxiv:{id}v{n}`            |
-| 4     | `github`      | `https://` on `github.com` (with or without `www.`): `/{owner}/{name}`, with an optional `.git` or trailing slash                                    | `github:{owner}/{name}`, lowercased         |
-| 5     | `huggingface` | `https://huggingface.co/{id}` for a model, `https://huggingface.co/datasets/{id}` for a dataset. `{id}` is `{owner}/{name}` or `{name}`              | `huggingface:{model or dataset}:{id}`       |
-| 6     | `article`     | Any other `http://` or `https://` URL without a user name or password                                                                                | `article:` and the URL without its fragment |
+| Order | Source        | Accepts                                                                                                                                                                                               | `key`                                       |
+| ----- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| 1     | `x`           | `https://` on `x.com` or `twitter.com` (with or without `www.`): `/{handle}/status/{id}`, `/i/status/{id}`, or `/{handle}/article/{id}`                                                               | `x:{id}`                                    |
+| 2     | `reddit`      | `https://` on `reddit.com` (`www.`, `old.`, `new.`, `np.`): `/r/{subreddit}/comments/{id}[/{slug}]` or `/comments/{id}`. Also `https://redd.it/{id}`                                                  | `reddit:{id}`, lowercased                   |
+| 3     | `youtube`     | `https://` on `youtube.com` (`www.`, `m.`, `music.`): `/watch?v={id}`, `/shorts/{id}`, `/live/{id}`, or `/embed/{id}`. Also `https://youtu.be/{id}` and `https://www.youtube-nocookie.com/embed/{id}` | `youtube:{id}`                              |
+| 4     | `arxiv`       | `https://` on `arxiv.org` (with or without `www.`): `/abs/{id}`, `/html/{id}`, or `/pdf/{id}`, with an optional `v{n}` and, for PDF, `.pdf`                                                           | `arxiv:{id}` or `arxiv:{id}v{n}`            |
+| 5     | `github`      | `https://` on `github.com` (with or without `www.`): `/{owner}/{name}`, with an optional `.git` or trailing slash                                                                                     | `github:{owner}/{name}`, lowercased         |
+| 6     | `huggingface` | `https://huggingface.co/{id}` for a model, `https://huggingface.co/datasets/{id}` for a dataset. `{id}` is `{owner}/{name}` or `{name}`                                                               | `huggingface:{model or dataset}:{id}`       |
+| 7     | `article`     | Any other `http://` or `https://` URL without a user name or password                                                                                                                                 | `article:` and the URL without its fragment |
 
 A URL on a known host with a path that its source rejects goes to `article`. So do `http://` URLs on the dedicated hosts, because the dedicated sources accept `https://` only. Hugging Face paths under `spaces`, `models`, `docs`, and its other site sections go to `article` too.
 
@@ -113,17 +114,18 @@ declare function extract(url: string, options?: ExtractOptions): Promise<Extract
 declare function classify(url: string, options?: ClassifyOptions): UrlReference | undefined
 ```
 
-| Option        | Type                               | Default              | Effect                                                                                                                                           |
-| ------------- | ---------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `timeoutMs`   | `number`                           | `20000`              | One deadline for the whole extraction, across all its requests. `Infinity` turns it off. Any other value must be above 0 and at most 2147483647. |
-| `signal`      | `AbortSignal`                      | none                 | Aborting rejects with the signal's reason, not with a Ritaglio error.                                                                            |
-| `fetch`       | `(url, init) => Promise<Response>` | `globalThis.fetch`   | Makes every request, including each redirect hop. Pass `init` on unchanged. See [Guard untrusted URLs](#guard-untrusted-urls).                   |
-| `env`         | `CredentialEnv`                    | none                 | Credentials, read by name. Pass `process.env` or an object literal.                                                                              |
-| `sources`     | `SourceId[]`                       | every source         | The sources that may run. An empty list or an unknown name throws `invalidOptions`.                                                              |
-| `article`     | `{ feed }`                         | `{ feed: 'auto' }`   | Settings for web articles. See [Web articles](#web-articles).                                                                                    |
-| `x`           | `{ mode }`                         | `{ mode: 'thread' }` | Settings for X. See [X](#x-posts-articles-and-threads).                                                                                          |
-| `reddit`      | `{ provider }`                     | from `env`           | Settings for Reddit. See [Reddit](#reddit-posts).                                                                                                |
-| `huggingface` | `{ revision }`                     | the default branch   | Settings for Hugging Face. See [Hugging Face](#hugging-face-models-and-datasets).                                                                |
+| Option        | Type                               | Default                | Effect                                                                                                                                           |
+| ------------- | ---------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `timeoutMs`   | `number`                           | `20000`                | One deadline for the whole extraction, across all its requests. `Infinity` turns it off. Any other value must be above 0 and at most 2147483647. |
+| `signal`      | `AbortSignal`                      | none                   | Aborting rejects with the signal's reason, not with a Ritaglio error.                                                                            |
+| `fetch`       | `(url, init) => Promise<Response>` | `globalThis.fetch`     | Makes every request, including each redirect hop. Pass `init` on unchanged. See [Guard untrusted URLs](#guard-untrusted-urls).                   |
+| `env`         | `CredentialEnv`                    | none                   | Credentials, read by name. Pass `process.env` or an object literal.                                                                              |
+| `sources`     | `SourceId[]`                       | every source           | The sources that may run. An empty list or an unknown name throws `invalidOptions`.                                                              |
+| `article`     | `{ feed }`                         | `{ feed: 'auto' }`     | Settings for web articles. See [Web articles](#web-articles).                                                                                    |
+| `x`           | `{ mode }`                         | `{ mode: 'thread' }`   | Settings for X. See [X](#x-posts-articles-and-threads).                                                                                          |
+| `reddit`      | `{ provider }`                     | from `env`             | Settings for Reddit. See [Reddit](#reddit-posts).                                                                                                |
+| `huggingface` | `{ revision }`                     | the default branch     | Settings for Hugging Face. See [Hugging Face](#hugging-face-models-and-datasets).                                                                |
+| `youtube`     | `{ timestamps }`                   | `{ timestamps: true }` | Settings for YouTube. See [YouTube](#youtube-videos).                                                                                            |
 
 Each source's settings apply only when that source runs, so one options object can carry settings for every source.
 
@@ -284,7 +286,7 @@ const doc = await extract('https://example.org/', { fetch: publicFetch })
 - Every link and image destination is an absolute `http://` or `https://` URL without a user name or password.
 - The only raw HTML is `<br>` inside table cells (articles, GitHub, Hugging Face), `<em>` and `</em>` where X italic and bold overlap, and HTML comments. The only comment Ritaglio writes is the empty `<!---->`, which arXiv Markdown uses to separate adjacent runs of text.
 
-None of these tags runs code or loads anything. Reddit posts and Hugging Face cards are written by their authors. Ritaglio escapes or converts their raw HTML and drops links with other schemes, such as `javascript:`. The verbatim text stays in Reddit's `authorMarkdown` and Hugging Face's `card.authorMarkdown`. Treat those two fields as untrusted input.
+None of these tags runs code or loads anything. Reddit posts and Hugging Face cards are written by their authors. Ritaglio escapes or converts their raw HTML and drops links with other schemes, such as `javascript:`. The verbatim text stays in Reddit's `authorMarkdown` and Hugging Face's `card.authorMarkdown`. Treat those two fields as untrusted input. YouTube descriptions and transcripts are plain text, and Ritaglio escapes them.
 
 ## Sources
 
@@ -296,6 +298,7 @@ Each source also has its own subpath. Import it directly when you only ever read
 | `ritaglio/article`     | `extractArticle`      | `ArticleExtraction`     | `ArticleError`     | `ARTICLE_ERROR_CODES`     |
 | `ritaglio/x`           | `extractX`            | `XExtraction`           | `XError`           | `X_ERROR_CODES`           |
 | `ritaglio/reddit`      | `extractReddit`       | `RedditExtraction`      | `RedditError`      | `REDDIT_ERROR_CODES`      |
+| `ritaglio/youtube`     | `extractYouTube`      | `YouTubeExtraction`     | `YouTubeError`     | `YOUTUBE_ERROR_CODES`     |
 | `ritaglio/arxiv`       | `extractArxiv`        | `ArxivExtraction`       | `ArxivError`       | `ARXIV_ERROR_CODES`       |
 | `ritaglio/github`      | `extractGitHub`       | `GitHubExtraction`      | `GitHubError`      | `GITHUB_ERROR_CODES`      |
 | `ritaglio/huggingface` | `extractHuggingFace`  | `HuggingFaceExtraction` | `HuggingFaceError` | `HUGGINGFACE_ERROR_CODES` |
@@ -445,6 +448,53 @@ Setting: `provider`. Without it, Ritaglio picks the provider from `env`:
 
 Archive snapshots can lag edits and removals. Removed and deleted posts throw `unavailable`, and so does an archived post that Arctic Shift marks as deleted later. [Arctic Shift ID lookup](https://github.com/ArthurHeitmann/arctic_shift/blob/master/api/README.md#id-lookup) · [Reddit Data API guide](https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki)
 
+### YouTube videos
+
+```ts
+import { extractYouTube } from 'ritaglio/youtube'
+
+const video = await extractYouTube('https://www.youtube.com/watch?v=jNQXAC9IVRw')
+
+console.log(video.title, video.author, video.publishedAt)
+console.log(video.transcript?.language, video.transcript?.text)
+```
+
+Pass a video URL: a `watch` page, a `youtu.be` link, a Short, a live stream, or an embed. Ritaglio asks YouTube's InnerTube player endpoint, which YouTube's own apps use, so it needs no API key and no account. It reads the title, the description, and the captions in the language the video is spoken in.
+
+| Field             | Type                             | Value                                                                                      |
+| ----------------- | -------------------------------- | ------------------------------------------------------------------------------------------ |
+| `id`              | `string`                         | The 11-character video ID. Its case matters.                                               |
+| `author`          | `string`                         | The channel's name.                                                                        |
+| `channelId`       | `string`                         |                                                                                            |
+| `description`     | `string`                         | The description exactly as the uploader wrote it, as plain text. Empty when there is none. |
+| `durationSeconds` | `number \| undefined`            | Absent for a live stream in progress.                                                      |
+| `publishedAt`     | `string \| undefined`            | An ISO 8601 UTC timestamp.                                                                 |
+| `thumbnailUrl`    | `string \| undefined`            | The largest thumbnail.                                                                     |
+| `keywords`        | `string[]`                       | The uploader's tags.                                                                       |
+| `transcript`      | `YouTubeTranscript \| undefined` | Absent when the video has no captions. See below.                                          |
+
+`transcript` has `language` (the caption track's BCP 47 code, such as `en` or `pt-BR`), `generated` (`true` for YouTube's automatic speech recognition), `segments` (each with `startMs`, `durationMs`, and `text`), and `text` (the segments joined by spaces).
+
+`markdown` holds the title, the description with its URLs as links, and the transcript under a `## Transcript` heading. Each transcript paragraph starts with a link to its moment in the video. `citationUrl` equals `canonicalUrl`, the `watch` page. `links` holds the description's URLs, not the timestamp links.
+
+Setting: `timestamps`. `true`, the default, starts each transcript paragraph with its timestamp link. `false` writes the transcript as plain paragraphs, for reading or for a model's context. `transcript.segments` keeps the timings either way:
+
+```ts
+import { extract } from 'ritaglio'
+
+const doc = await extract('https://youtu.be/jNQXAC9IVRw', { youtube: { timestamps: false } })
+```
+
+<details>
+<summary>Details</summary>
+
+- The spoken language comes from the audio track YouTube marks as original, on a dubbed video, or else from the automatic captions, which YouTube makes only in the spoken language. Captions the uploader wrote in that language win over automatic ones. When neither signal exists, Ritaglio reads the video's default caption track, which can be a translation.
+- An extraction makes three requests: the player request, then the caption track and a second player request for the publish date, in parallel. When the second one fails, `publishedAt` is absent and the extraction still succeeds.
+- A missing or removed video throws `unavailable`. A private or age-restricted video, or YouTube's "confirm you're not a bot" check, throws `accessDenied`.
+- YouTube can change InnerTube without notice. Libraries such as [youtube-transcript-api](https://github.com/jdepoix/youtube-transcript-api) and [YouTube.js](https://github.com/LuanRT/YouTube.js) read it the same way.
+
+</details>
+
 ### arXiv papers
 
 ```ts
@@ -567,7 +617,8 @@ Every source reads the network the same way:
 
 - Requests send `User-Agent: ritaglio (+https://github.com/jkomyno/ritaglio)` and `credentials: 'omit'`.
 - Ritaglio follows up to five redirects in its own loop, through your `fetch`. Articles follow redirects to any origin. Every other source stays on the provider's origin, so a token never leaves it. A sixth redirect, a non-http(s) destination, or a destination with a user name or password throws `upstreamFailure`.
-- Size limits per downloaded document: 2 MiB for X and Reddit, 8 MiB for articles and GitHub, 12 MiB for Hugging Face, and 16 MiB for arXiv. An oversized `Content-Length` fails before the body is read.
+- Every request is a `GET`, except YouTube's player request, a `POST` with a JSON body. Your `fetch` receives the method and the body in `init`.
+- Size limits per downloaded document: 2 MiB for X and Reddit, 4 MiB for YouTube's player response, 8 MiB for articles and GitHub, 12 MiB for Hugging Face, and 16 MiB for arXiv and YouTube captions. An oversized `Content-Length` fails before the body is read.
 - When an extraction settles, Ritaglio aborts its requests still in flight, and the deadline applies even to a `fetch` that ignores `init.signal`.
 - Ritaglio returns media URLs. It does not download images or videos.
 

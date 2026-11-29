@@ -11,6 +11,7 @@ import * as github from 'ritaglio/github'
 import * as huggingface from 'ritaglio/huggingface'
 import * as reddit from 'ritaglio/reddit'
 import * as x from 'ritaglio/x'
+import * as youtube from 'ritaglio/youtube'
 
 import manifest from '../../package.json'
 
@@ -23,6 +24,7 @@ const modules: Record<string, Record<string, unknown>> = {
   'ritaglio/huggingface': huggingface,
   'ritaglio/reddit': reddit,
   'ritaglio/x': x,
+  'ritaglio/youtube': youtube,
 }
 const packageDirectory = fileURLToPath(new URL('../../', import.meta.url))
 const repositoryDirectory = join(packageDirectory, '../..')

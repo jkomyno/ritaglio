@@ -18,6 +18,8 @@ export interface ReadRequest {
   readonly maxBytes: number
   /** Extra request headers, such as authorization. */
   readonly headers?: Readonly<Record<string, string>>
+  /** A request body. Its presence makes the request a POST, resent unchanged on each same-origin redirect hop. */
+  readonly body?: string
   /**
    * How to decode the body. `utf-8`, the default, suits JSON. `html` and `xml` honor a byte order mark, the
    * `Content-Type` charset, and then the document's own `<meta charset>` or XML encoding declaration.
@@ -184,6 +186,7 @@ async function open(url: string, request: ReadRequest, transport: Transport): Pr
     credentials: 'omit',
     redirect: 'manual',
     signal: transport.signal,
+    ...(request.body === undefined ? {} : { method: 'POST', body: request.body }),
   }
   const { origin } = new URL(url)
   const anyOrigin = request.redirects === 'anyOrigin'

@@ -2,7 +2,7 @@
   "name": "ritaglio",
   "version": "0.1.0",
   "type": "module",
-  "description": "Extract web articles, X and Reddit posts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown.",
+  "description": "Extract web articles, X and Reddit posts, YouTube transcripts, arXiv papers, GitHub READMEs, and Hugging Face model and dataset cards as Markdown.",
   "keywords": [
     "markdown",
     "extract",
@@ -18,6 +18,8 @@
     "reddit",
     "x",
     "twitter",
+    "youtube",
+    "transcript",
     "llm",
     "agent",
     "rag"
@@ -109,6 +111,13 @@
         "@ritaglio/source": "./src/reddit/index.ts",
         "types": "./build/reddit.d.mts",
         "default": "./build/reddit.mjs"
+      }
+    },
+    "./youtube": {
+      "import": {
+        "@ritaglio/source": "./src/youtube/index.ts",
+        "types": "./build/youtube.d.mts",
+        "default": "./build/youtube.mjs"
       }
     }
   },
