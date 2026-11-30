@@ -447,7 +447,7 @@ The default `mode: 'thread'` includes the author's own replies. Use `mode: 'post
 <summary>Details</summary>
 
 - Ritaglio follows reply links through posts with the same author ID, and lists each post once.
-- FxEmbed can return a partial thread and has no completeness marker. [Provider behavior and a reproducible query](https://github.com/jkomyno/ritaglio/blob/main/docs/x-provider.md)
+- FxEmbed can return a partial thread and has no completeness marker.
 - A deleted or protected post throws `unavailable`, including HTTP 401 and 403. A root post with nothing to render throws `unsupportedContent`.
 - Images link to the image file. Videos have a direct link and a poster image when one exists. Video links are in `links`.
 

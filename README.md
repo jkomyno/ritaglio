@@ -19,13 +19,13 @@ The package README is the npm user guide. It covers supported URLs, result field
 
 ## Repository layout
 
-| Path                                                                     | Contents                                                   |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| [`packages/ritaglio`](packages/ritaglio)                                 | Package source and tests.                                  |
-| [`packages/ritaglio/skills/ritaglio`](packages/ritaglio/skills/ritaglio) | The agent skill shipped on npm.                            |
-| [`.agents/skills`](.agents/skills)                                       | Skills for agents that change Ritaglio itself.             |
-| [`docs/x-provider.md`](docs/x-provider.md)                               | How FxEmbed returns X threads, with a query you can rerun. |
-| [`.changeset`](.changeset)                                               | Pending changelog entries.                                 |
+| Path                                                                     | Contents                                           |
+| ------------------------------------------------------------------------ | -------------------------------------------------- |
+| [`packages/ritaglio`](packages/ritaglio)                                 | Package source and tests.                          |
+| [`packages/ritaglio/skills/ritaglio`](packages/ritaglio/skills/ritaglio) | The agent skill shipped on npm.                    |
+| [`.agents/skills`](.agents/skills)                                       | Skills for agents that change Ritaglio itself.     |
+| [`oxlint-plugins`](oxlint-plugins)                                       | Project lint rules, such as the error-code checks. |
+| [`.changeset`](.changeset)                                               | Pending changelog entries.                         |
 
 ## Develop
 

@@ -282,3 +282,6 @@ build/
 
 # Build cache manifests
 *.tsbuildinfo
+
+# Local research notes, plans, and other agent working documents
+.notes/
