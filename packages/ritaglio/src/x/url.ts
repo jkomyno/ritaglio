@@ -4,6 +4,10 @@ const ALLOWED_HOSTS = new Set(['x.com', 'www.x.com', 'twitter.com', 'www.twitter
 const HANDLE_PATTERN = /^[A-Za-z0-9_]{1,15}$/
 const ID_PATTERN = /^\d+$/
 
+export function isXHandle(handle: string): boolean {
+  return HANDLE_PATTERN.test(handle)
+}
+
 /** Matches a public X or Twitter post or article URL. Never throws. */
 export function matchXUrl(input: string): UrlReferenceOf<'x'> | undefined {
   if (input.length > 2_048 || !URL.canParse(input)) {
@@ -33,7 +37,7 @@ export function matchXUrl(input: string): UrlReferenceOf<'x'> | undefined {
     rest.length > 0 ||
     (route !== 'status' && route !== 'article') ||
     !ID_PATTERN.test(id) ||
-    (first !== 'i' && !HANDLE_PATTERN.test(first))
+    !isXHandle(first)
   ) {
     return undefined
   }

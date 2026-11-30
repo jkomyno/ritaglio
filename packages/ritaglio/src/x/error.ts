@@ -8,7 +8,7 @@ export const X_ERROR_CODES: (typeof ERROR_CODES)['ritaglio/x'] = ERROR_CODES['ri
 
 export type XErrorCode = (typeof X_ERROR_CODES)[number]
 
-/** Thrown by `extractX` with a code from {@link X_ERROR_CODES}. */
+/** Thrown by `extractX` or `listXPosts` with a code from {@link X_ERROR_CODES}. */
 export class XError extends RitaglioError<'ritaglio/x'> {
   readonly moduleName = 'ritaglio/x'
   override name = 'XError'

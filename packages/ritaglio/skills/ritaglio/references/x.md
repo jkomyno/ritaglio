@@ -13,3 +13,5 @@ Setting: `mode` (`'thread'` by default, or `'post'`). Pass it as `{ x: { mode } 
 - FxEmbed can return a partial thread and offers no completeness marker.
 - A deleted or protected post throws `unavailable`, including HTTP 401 and 403. A root post with nothing to render throws `unsupportedContent`.
 - `classify(url)` returns the post `id` and, when the URL has one, the `handle`, without a request.
+
+Use `listXPosts('@handle', { query: 'keyword', limit: 10 })` when you have a public account handle. It reads recent posts from the account's Teapawt RSS feed without a key. Omit `query` to list posts without filtering, or omit `limit` to get all matches in the feed. Each row includes plain `text`, `id`, `canonicalUrl`, `authorHandle`, and `publishedAt` when available. Pass `canonicalUrl` to `extractX` for quotes, media, or richer content.

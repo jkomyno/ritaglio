@@ -12,6 +12,7 @@ import type { CommonOptions } from '../internal/options'
 import type { XPost } from './types'
 
 export { XError, X_ERROR_CODES, type XErrorCode } from './error'
+export { listXPosts, type ListXPostsOptions, type XPostSummary } from './feed'
 export type { XAuthor, XBlock, XInlineMark, XInlineSpan, XMedia, XPost, XPostType, XQuote, XWarning } from './types'
 
 /** Settings for `ritaglio/x`. `ExtractOptions` accepts them under `x`. */
