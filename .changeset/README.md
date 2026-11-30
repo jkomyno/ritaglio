@@ -12,4 +12,4 @@ This directory holds pending version bumps and changelog entries. [Changesets do
 
 ## Release flow
 
-After the first release setup, pushing changesets to `main` opens or updates the version pull request. Merging it builds and publishes the package to npm. [Release setup](../RELEASING.md)
+Pushing changesets to `main` opens or updates the version pull request. Merging it builds and publishes the package to npm. [Releasing Ritaglio](../RELEASING.md)
