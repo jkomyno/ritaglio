@@ -454,6 +454,23 @@ The default `mode: 'thread'` includes the author's own replies. Use `mode: 'post
 
 </details>
 
+#### Find recent posts by account
+
+```ts
+import { extractX, listXPosts } from 'ritaglio/x'
+
+const posts = await listXPosts('@dillon_mulroy', { query: 'lsm', limit: 10 })
+
+for (const { canonicalUrl } of posts) {
+  const { markdown } = await extractX(canonicalUrl, { mode: 'post' })
+  console.log(markdown)
+}
+```
+
+`listXPosts` takes a handle with or without `@` and reads the account's public Teapawt RSS feed without a key. It returns the account's own posts in feed order, with `id`, `canonicalUrl`, `authorHandle`, plain `text`, and an ISO `publishedAt` when available. Set `query` to filter the post text by a case-insensitive substring and `limit` to cap the number of matches.
+
+Each call reads the recent posts exposed by one feed. For quotes, media, or richer content, pass a result's `canonicalUrl` to `extractX`.
+
 ### Reddit posts
 
 ```ts
