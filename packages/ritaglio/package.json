@@ -1,6 +1,6 @@
 {
   "name": "ritaglio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Extract web articles, X and Reddit posts, YouTube transcripts, arXiv papers, GitHub READMEs, issues and PRs, and Hugging Face cards as Markdown.",
   "keywords": [
