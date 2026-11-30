@@ -3,15 +3,14 @@ import { DomUtils, parseDocument } from 'htmlparser2'
 import { escapeMarkdown, formatDestination } from '../internal/markdown'
 import { normalizeAuthorMarkdown } from '../internal/author-markdown'
 import { credential } from '../internal/options'
-import { parse } from '../internal/parse'
 import { providerName, readPost, type RedditProvider } from './api'
 import { RedditError } from './error'
-import { submissionPayload } from './payload'
 import { runExtraction } from '../internal/request'
 import { matchRedditUrl, permalink } from './url'
 
 import type { ExtractionEnvelope } from '../internal/extraction'
 import type { CommonOptions } from '../internal/options'
+import type { SubmissionPayload } from './payload'
 
 export type { RedditProvider } from './api'
 export { RedditError, REDDIT_ERROR_CODES, type RedditErrorCode } from './error'
@@ -47,18 +46,11 @@ export type RedditExtraction = RedditPost &
 const REDDIT_BASE = 'https://www.reddit.com/'
 
 function submission(
-  payload: unknown,
+  post: SubmissionPayload,
   id: string,
   provider: RedditProvider,
   requireVisibility: boolean,
 ): RedditExtraction {
-  const parsed = parse(submissionPayload, payload)
-
-  if (parsed.issues) {
-    throw new RedditError('invalidDocument', 'Invalid Reddit submission.')
-  }
-
-  const post = parsed.value
   const path = permalink.exec(post.permalink)
 
   if (!path || path[2] !== id || path[1]?.toLowerCase() !== post.subreddit.toLowerCase() || !post.title.trim()) {

@@ -19,6 +19,8 @@ export interface Schema<Output> {
     readonly version: 1
     readonly vendor: 'ritaglio'
     readonly validate: (value: unknown) => ParseResult<Output>
+    /** Type-only, as Standard Schema v1 defines it. Never present at runtime. */
+    readonly types?: { readonly input: unknown; readonly output: Output } | undefined
   }
 }
 
@@ -123,6 +125,21 @@ export function object<Shape extends Record<string, Schema<unknown>>>(
     // eslint-disable-next-line typescript/no-unsafe-type-assertion
     return issues.length > 0 ? { issues } : { value: parsed as { [Key in keyof Shape]: Infer<Shape[Key]> } }
   })
+}
+
+/**
+ * A field that may be absent. `undefined` is absent, but any value that is present must parse: unlike {@link withDefault},
+ * a malformed value fails instead of passing as absent.
+ */
+export function optional<Parsed>(parser: Schema<Parsed>): Schema<Parsed | undefined> {
+  return schema<Parsed | undefined>((value) => (value === undefined ? { value } : parser['~standard'].validate(value)))
+}
+
+/** `null` is absent, for a provider that sends `null` where it has nothing. Any other value must parse. */
+export function nullable<Parsed>(parser: Schema<Parsed>): Schema<Parsed | undefined> {
+  return schema<Parsed | undefined>((value) =>
+    value === null ? { value: undefined } : parser['~standard'].validate(value),
+  )
 }
 
 /** Uses `fallback` when the value is absent or does not parse, so a field the provider may omit never fails the object. */

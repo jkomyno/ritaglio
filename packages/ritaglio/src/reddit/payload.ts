@@ -1,8 +1,11 @@
-import { boolean, object, string, unixSecondsToIso, unknown, withDefault } from '../internal/parse'
+import { boolean, nullable, object, optional, string, unixSecondsToIso, unknown, withDefault } from '../internal/parse'
 
 import type { Schema } from '../internal/parse'
 
-/** The parts of a Reddit submission Ritaglio reads. A field Reddit may omit is `undefined`. */
+/**
+ * The parts of a Reddit submission Ritaglio reads. A field Reddit may omit is `undefined`. A visibility or destination
+ * override that is present but malformed fails the parse instead of passing as absent.
+ */
 export interface SubmissionPayload {
   permalink: string
   subreddit: string
@@ -29,9 +32,9 @@ export const submissionPayload: Schema<SubmissionPayload> = object({
   selftext: string,
   selftextHtml: withDefault(string, undefined),
   removedByCategory: unknown,
-  subredditType: withDefault(string, undefined),
+  subredditType: optional(string),
   url: withDefault(string, undefined),
-  urlOverriddenByDest: withDefault(string, undefined),
+  urlOverriddenByDest: optional(nullable(string)),
   thumbnail: withDefault(string, undefined),
   author: withDefault(string, undefined),
   createdUtc: withDefault(unixSecondsToIso, undefined),

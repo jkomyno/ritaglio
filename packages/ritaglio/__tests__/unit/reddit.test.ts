@@ -225,3 +225,29 @@ test('rejects a submission whose required field has the wrong type', async () =>
 
   expect(error).toMatchObject({ name: 'RedditError', code: 'invalidDocument' })
 })
+
+test('a visibility that is present but malformed is not read as an omitted one', async () => {
+  for (const subreddit_type of [null, 7]) {
+    // eslint-disable-next-line no-await-in-loop -- Each case is its own request.
+    const error = await extractReddit(url, { provider: 'reddit', fetch: from(payload({ subreddit_type })) }).catch(
+      (caught: unknown) => caught,
+    )
+
+    expect(error).toMatchObject({ name: 'RedditError', code: 'invalidDocument' })
+  }
+})
+
+test('a link destination override wins over the url, and a malformed one is not skipped', async () => {
+  const link = { is_self: false, url: 'https://example.org/post' }
+  const read = (overrides: Record<string, unknown>) =>
+    extractReddit(url, { provider: 'reddit', fetch: from(payload({ ...link, ...overrides })) })
+
+  expect((await read({ url_overridden_by_dest: 'https://example.org/override' })).destinationUrl).toBe(
+    'https://example.org/override',
+  )
+  expect((await read({ url_overridden_by_dest: null })).destinationUrl).toBe('https://example.org/post')
+  expect(await read({ url_overridden_by_dest: 7 }).catch((caught: unknown) => caught)).toMatchObject({
+    name: 'RedditError',
+    code: 'invalidDocument',
+  })
+})

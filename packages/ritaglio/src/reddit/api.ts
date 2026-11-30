@@ -1,7 +1,9 @@
 import { RedditError } from './error'
+import { submissionPayload } from './payload'
 import { parseJson } from '../internal/json'
 import { array, boolean, literal, object, parse, string, transform, unknown, withDefault } from '../internal/parse'
 import type { Schema } from '../internal/parse'
+import type { SubmissionPayload } from './payload'
 import type { Session } from '../internal/request'
 
 /** Where a Reddit submission is read from: Reddit's API, or the Arctic Shift archive. */
@@ -37,7 +39,7 @@ export async function readPost(
   id: string,
   source: RedditProvider,
   token: string | undefined,
-): Promise<unknown> {
+): Promise<SubmissionPayload> {
   const archive = source === 'arcticShift'
   const provider = providerName(source)
   const credential = archive ? undefined : token
@@ -73,7 +75,13 @@ export async function readPost(
         throw new RedditError('unavailable', 'The archived post was subsequently deleted.')
       }
 
-      return post
+      const submission = parse(submissionPayload, post)
+
+      if (submission.issues) {
+        throw new RedditError('invalidDocument', 'Invalid Reddit submission.')
+      }
+
+      return submission.value
     }
   }
 

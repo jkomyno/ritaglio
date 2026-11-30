@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { parseExtraction } from 'ritaglio/schema'
 import {
   array,
   boolean,
@@ -9,6 +10,8 @@ import {
   string,
   transform,
   unixSecondsToIso,
+  nullable,
+  optional,
   unknown,
   withDefault,
 } from '../../src/internal/parse'
@@ -84,4 +87,29 @@ test('array parses every item and names the index of a failing one', () => {
 test('literal accepts only the expected value', () => {
   expect(parse(literal('Listing'), 'Listing')).toEqual({ value: 'Listing' })
   expect(parse(literal('Listing'), 'listing')).toEqual({ issues: [{ message: 'Expected "Listing".' }] })
+})
+
+test('optional fails a present malformed value that withDefault would hide, and nullable reads null as absent', () => {
+  expect(parse(optional(string), undefined)).toEqual({ value: undefined })
+  expect(parse(optional(string), null).issues).toBeDefined()
+  expect(parse(optional(string), 'x')).toEqual({ value: 'x' })
+  expect(parse(nullable(string), null)).toEqual({ value: undefined })
+  expect(parse(nullable(string), 7).issues).toBeDefined()
+  expect(parse(optional(nullable(string)), undefined)).toEqual({ value: undefined })
+})
+
+test('a Ritaglio schema declares its output type and decodes a result through ritaglio/schema', async () => {
+  const output: NonNullable<(typeof string)['~standard']['types']>['output'] = 'typed'
+  const decoded = await parseExtraction(object({ title: string, source: literal('article') }), {
+    source: 'article',
+    canonicalUrl: 'https://example.org/a',
+    citationUrl: 'https://example.org/a',
+    title: 'A',
+    markdown: 'A\n',
+    links: [],
+    images: [],
+  })
+
+  expect(output).toBe('typed')
+  expect(decoded).toEqual({ title: 'A', source: 'article' })
 })
