@@ -14,6 +14,7 @@ import type { CommonOptions } from '../internal/options'
 export type { RedditProvider } from './api'
 export { RedditError, REDDIT_ERROR_CODES, type RedditErrorCode } from './error'
 
+/** Settings for `ritaglio/reddit`. `ExtractOptions` accepts them under `reddit`. */
 export interface RedditSettings {
   /** Default: `reddit` when `env.REDDIT_ACCESS_TOKEN` is set, else `arcticShift`. */
   readonly provider?: RedditProvider | undefined
@@ -21,6 +22,7 @@ export interface RedditSettings {
 
 export interface ExtractRedditOptions extends CommonOptions, RedditSettings {}
 
+/** The fields every Reddit result carries, whichever kind of post it is. */
 export interface RedditPost extends ExtractionEnvelope<'reddit'> {
   provider: RedditProvider
   id: string
@@ -33,6 +35,10 @@ export interface RedditPost extends ExtractionEnvelope<'reddit'> {
   authorMarkdown: string
 }
 
+/**
+ * A Reddit submission. `postType` is `self` for a text post and `link` for a post that points elsewhere, which adds
+ * `destinationUrl`.
+ */
 export type RedditExtraction = RedditPost &
   ({ postType: 'self'; destinationUrl?: undefined } | { postType: 'link'; destinationUrl: string })
 

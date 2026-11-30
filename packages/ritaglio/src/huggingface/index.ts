@@ -34,6 +34,7 @@ export {
 import type { ExtractionEnvelope } from '../internal/extraction'
 import type { CommonOptions } from '../internal/options'
 
+/** Settings for `ritaglio/huggingface`. `ExtractOptions` accepts them under `huggingface`. */
 export interface HuggingFaceSettings {
   /** Branch, tag, or commit. Empty, `.`, or `..` throws `invalidOptions`. */
   readonly revision?: string | undefined
@@ -48,6 +49,7 @@ export interface HuggingFaceCard {
   authorMarkdown: string
 }
 
+/** The fields a Hugging Face model or dataset result shares: its commit, tags, licenses, counters, and card. */
 export interface HuggingFaceRepository extends ExtractionEnvelope<'huggingface'> {
   id: string
   commit: string
@@ -66,6 +68,7 @@ export interface HuggingFaceRepository extends ExtractionEnvelope<'huggingface'>
 
 type RepositoryDetails = { repoType: 'model'; model: ModelMetadata } | { repoType: 'dataset'; dataset: DatasetMetadata }
 
+/** A Hugging Face model or dataset. `repoType` tells which metadata it carries. */
 export type HuggingFaceExtraction = HuggingFaceRepository & RepositoryDetails
 
 /** Card HTML, such as centered logos and benchmark tables, becomes Markdown images and GFM tables. */

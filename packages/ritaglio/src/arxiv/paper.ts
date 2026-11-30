@@ -5,6 +5,10 @@ import { DomUtils, ElementType } from 'htmlparser2'
 type Element = NonNullable<ReturnType<typeof DomUtils.findOne>>
 type Child = Element['children'][number]
 
+/**
+ * One formula from a paper's HTML version. `mathml` is always present. `tex` and `markdownTex` are present when the
+ * source gives them. `display` is true for a block formula.
+ */
 export interface ArxivFormula {
   tex?: string
   markdownTex?: string

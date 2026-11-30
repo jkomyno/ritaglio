@@ -14,6 +14,7 @@ import type { CommonOptions } from '../internal/options'
 export { ArticleError, ARTICLE_ERROR_CODES, type ArticleErrorCode } from './error'
 export type { ArticleDeclaredLink } from './declared-links'
 
+/** Settings for `ritaglio/article`. `ExtractOptions` accepts them under `article`. */
 export interface ArticleSettings {
   /**
    * `auto`, the default, reads an advertised RSS or Atom feed when the page body is thin. `prefer` uses a matching

@@ -10,6 +10,7 @@ import { matchGitHubWorkItemUrl } from './url'
 import type { ExtractionEnvelope } from '../internal/extraction'
 import type { ExtractGitHubOptions } from './index'
 
+/** One comment of an issue or pull request. A `review` comment belongs to a pull request's diff. */
 export interface GitHubComment {
   kind: 'conversation' | 'review'
   id: string

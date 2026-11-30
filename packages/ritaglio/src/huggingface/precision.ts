@@ -33,6 +33,7 @@ export type SafetensorsDtype = (typeof safetensorsDtypeSchema.enum)[number]
 
 const safetensorsDtypes = new Set<string>(safetensorsDtypeSchema.enum)
 
+/** Matches labels exactly, so `bf16` is not a dtype. */
 export function isSafetensorsDtype(value: unknown): value is SafetensorsDtype {
   return typeof value === 'string' && safetensorsDtypes.has(value)
 }
@@ -96,6 +97,7 @@ export type GgufFileEncoding = (typeof ggufFileEncodingSchema.enum)[number]
 
 const ggufFileEncodings = new Set<string>(ggufFileEncodingSchema.enum)
 
+/** Matches labels exactly, so `q4_k_m` is not an encoding. */
 export function isGgufFileEncoding(value: unknown): value is GgufFileEncoding {
   return typeof value === 'string' && ggufFileEncodings.has(value)
 }

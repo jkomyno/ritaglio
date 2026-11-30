@@ -12,6 +12,10 @@ const RELATIONS = new Set([
   'service-meta',
 ])
 
+/**
+ * A documentation or API link the publisher advertises, such as an `llms.txt` file or an API description. `relations`
+ * holds its link relations and `type` its declared media type.
+ */
 export interface ArticleDeclaredLink {
   url: string
   relations: string[]

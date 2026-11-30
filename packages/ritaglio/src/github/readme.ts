@@ -5,6 +5,7 @@ import { GitHubError } from './error'
 type Element = NonNullable<ReturnType<typeof DomUtils.findOne>>
 type Child = Element['children'][number]
 
+/** A repository's README, rendered as Markdown with links resolved against the commit. */
 export interface GitHubReadme {
   path: string
   /** The README file at the commit. */

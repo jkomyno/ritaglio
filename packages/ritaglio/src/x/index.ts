@@ -14,6 +14,7 @@ import type { XPost } from './types'
 export { XError, X_ERROR_CODES, type XErrorCode } from './error'
 export type { XAuthor, XBlock, XInlineMark, XInlineSpan, XMedia, XPost, XPostType, XQuote, XWarning } from './types'
 
+/** Settings for `ritaglio/x`. `ExtractOptions` accepts them under `x`. */
 export interface XSettings {
   /** `thread`, the default, also returns the author's own replies. `post` returns the requested post only. */
   readonly mode?: 'thread' | 'post' | undefined
@@ -21,6 +22,7 @@ export interface XSettings {
 
 export interface ExtractXOptions extends CommonOptions, XSettings {}
 
+/** An X post, article, or thread. `markdown` holds every post in order, each with its source link. */
 export interface XExtraction extends ExtractionEnvelope<'x'> {
   /** The root post first. Never empty. */
   posts: [XPost, ...XPost[]]

@@ -15,6 +15,7 @@ export type { ArxivFormula } from './paper'
 
 export interface ExtractArxivOptions extends CommonOptions {}
 
+/** The fields every arXiv result carries, whichever format it was read from. */
 export interface ArxivPaper extends ExtractionEnvelope<'arxiv'> {
   id: string
   version: number
@@ -26,6 +27,10 @@ export interface ArxivPaper extends ExtractionEnvelope<'arxiv'> {
   formulas: ArxivFormula[]
 }
 
+/**
+ * An arXiv paper. `format` is `html` when the paper has an HTML version, which adds `htmlUrl` and the full text. It is
+ * `abstract` otherwise.
+ */
 export type ArxivExtraction = ArxivPaper &
   ({ format: 'html'; htmlUrl: string } | { format: 'abstract'; htmlUrl?: undefined })
 

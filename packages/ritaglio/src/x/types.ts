@@ -1,5 +1,6 @@
 export type XPostType = 'post' | 'note' | 'article'
 
+/** Content Ritaglio dropped from a post: an unsafe link or media URL, or a block or entity it does not support. */
 export type XWarning = 'unsafeLinkDropped' | 'unsafeMediaDropped' | 'unsupportedBlock' | 'unsupportedEntity'
 
 export interface XAuthor {
@@ -10,6 +11,7 @@ export interface XAuthor {
 
 export type XInlineMark = 'bold' | 'italic' | 'code'
 
+/** A range of a block's `text`, from `offset` for `length` characters, that is formatted or linked. */
 export interface XInlineSpan {
   offset: number
   length: number
@@ -17,6 +19,7 @@ export interface XInlineSpan {
   url?: string
 }
 
+/** One block of a post's content. `spans` marks inline formatting and links in `text`. */
 export interface XBlock {
   type: 'paragraph' | 'heading' | 'orderedListItem' | 'unorderedListItem' | 'blockquote' | 'code' | 'media'
   text: string
@@ -27,6 +30,7 @@ export interface XBlock {
   spans?: XInlineSpan[]
 }
 
+/** An image or a video attached to a post. A video has a direct link and, when there is one, a poster image. */
 export interface XMedia {
   type: 'image' | 'video'
   url: string

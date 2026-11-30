@@ -19,6 +19,7 @@ export function text(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+/** One weight file of a model, or the shards of one checkpoint grouped together, such as a GGUF quantization. */
 export interface ModelVariant {
   path: string
   format: string

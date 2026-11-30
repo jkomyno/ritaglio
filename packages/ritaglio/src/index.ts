@@ -41,6 +41,10 @@ export interface ClassifyOptions<S extends SourceId = SourceId> {
   readonly sources?: readonly S[] | undefined
 }
 
+/**
+ * Options for {@link extract}: the common options, the `sources` allow-list, and per-source settings keyed by source
+ * name.
+ */
 export interface ExtractOptions<S extends SourceId = SourceId> extends CommonOptions, ClassifyOptions<S> {
   readonly article?: ArticleSettings | undefined
   readonly x?: XSettings | undefined

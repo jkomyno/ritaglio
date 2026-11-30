@@ -4,6 +4,7 @@ import type { ErrorCodeTable } from '../errors'
 import type { ExtractionEnvelope } from '../internal/extraction'
 import type { SourceId } from '../internal/options'
 
+/** One reason a document failed the caller's schema, in the Standard Schema v1 shape. */
 export interface SchemaIssue {
   readonly message: string
   readonly path?: readonly (PropertyKey | { readonly key: PropertyKey })[] | undefined
@@ -21,10 +22,12 @@ export interface ExtractionSchema<Output> {
   }
 }
 
+/** Every code a `SchemaError` can carry. It is only `invalidDocument`. */
 export const SCHEMA_ERROR_CODES: ErrorCodeTable['ritaglio/schema'] = ERROR_CODES['ritaglio/schema']
 
 export type SchemaErrorCode = (typeof SCHEMA_ERROR_CODES)[number]
 
+/** Thrown when an extracted document does not match the schema the caller supplied. `issues` lists what failed. */
 export class SchemaError extends RitaglioError<'ritaglio/schema'> {
   readonly moduleName = 'ritaglio/schema'
   override name = 'SchemaError'

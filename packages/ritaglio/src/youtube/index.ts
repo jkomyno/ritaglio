@@ -12,6 +12,7 @@ import type { CommonOptions } from '../internal/options'
 export { YouTubeError, YOUTUBE_ERROR_CODES, type YouTubeErrorCode } from './error'
 export type { TranscriptSegment as YouTubeTranscriptSegment } from './player'
 
+/** Settings for `ritaglio/youtube`. `ExtractOptions` accepts them under `youtube`. */
 export interface YouTubeSettings {
   /**
    * Default `true`: each transcript paragraph in `markdown` starts with a link to its moment in the video. `false`
