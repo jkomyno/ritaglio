@@ -3,8 +3,10 @@ import { DomUtils, parseDocument } from 'htmlparser2'
 import { escapeMarkdown, formatDestination } from '../internal/markdown'
 import { normalizeAuthorMarkdown } from '../internal/author-markdown'
 import { credential } from '../internal/options'
+import { parse } from '../internal/parse'
 import { providerName, readPost, type RedditProvider } from './api'
 import { RedditError } from './error'
+import { submissionPayload } from './payload'
 import { runExtraction } from '../internal/request'
 import { matchRedditUrl, permalink } from './url'
 
@@ -45,24 +47,21 @@ export type RedditExtraction = RedditPost &
 const REDDIT_BASE = 'https://www.reddit.com/'
 
 function submission(
-  post: Record<string, unknown>,
+  payload: unknown,
   id: string,
   provider: RedditProvider,
   requireVisibility: boolean,
 ): RedditExtraction {
-  const path = typeof post.permalink === 'string' && permalink.exec(post.permalink)
-  const subreddit = post.subreddit
+  const parsed = parse(submissionPayload, payload)
 
-  if (
-    !path ||
-    path[2] !== id ||
-    typeof subreddit !== 'string' ||
-    path[1]?.toLowerCase() !== subreddit.toLowerCase() ||
-    typeof post.isSelf !== 'boolean' ||
-    typeof post.title !== 'string' ||
-    !post.title.trim() ||
-    typeof post.selftext !== 'string'
-  ) {
+  if (parsed.issues) {
+    throw new RedditError('invalidDocument', 'Invalid Reddit submission.')
+  }
+
+  const post = parsed.value
+  const path = permalink.exec(post.permalink)
+
+  if (!path || path[2] !== id || path[1]?.toLowerCase() !== post.subreddit.toLowerCase() || !post.title.trim()) {
     throw new RedditError('invalidDocument', 'Invalid Reddit submission.')
   }
 
@@ -71,7 +70,7 @@ function submission(
     post.selftext.trim() === '[removed]' ||
     post.selftext.trim() === '[deleted]' ||
     ((requireVisibility || post.subredditType !== undefined) &&
-      !['public', 'restricted'].includes(String(post.subredditType)))
+      !['public', 'restricted'].includes(post.subredditType ?? ''))
   ) {
     throw new RedditError('unavailable', 'Expected an available public post.')
   }
@@ -90,7 +89,7 @@ function submission(
 
   let description: string | undefined
 
-  if (typeof post.selftextHtml === 'string') {
+  if (post.selftextHtml !== undefined) {
     const nodes = parseDocument(post.selftextHtml).children
     const lead = DomUtils.findOne((node) => node.name === 'p', nodes)
 
@@ -118,7 +117,6 @@ function submission(
     ]
       .filter(Boolean)
       .join('\n\n') + '\n'
-  const published = typeof post.createdUtc === 'number' ? new Date(post.createdUtc * 1000) : undefined
   const result: RedditPost = {
     source: 'reddit',
     canonicalUrl,
@@ -129,11 +127,11 @@ function submission(
     images: body.images,
     provider,
     id,
-    subreddit,
-    author: typeof post.author === 'string' && post.author !== '[deleted]' ? post.author : undefined,
+    subreddit: post.subreddit,
+    author: post.author === '[deleted]' ? undefined : post.author,
     description,
     thumbnailUrl: webUrl(post.thumbnail),
-    publishedAt: published && Number.isFinite(published.getTime()) ? published.toISOString() : undefined,
+    publishedAt: post.createdUtc,
     authorMarkdown,
   }
 

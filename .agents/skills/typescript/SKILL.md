@@ -38,6 +38,7 @@ Follow root `AGENTS.md` for repository-wide tooling, testing, and verification r
 
 ## Code Structure
 
+- Parse, don't validate. Turn `unknown` input into a typed value once, at the boundary, and pass the typed value on. Do not check a type with `typeof` or an assertion and keep the `unknown` around. Set defaults in the parse, not at each use.
 - Keep functions small enough that inputs, outputs, and failure behavior remain obvious.
 - Prefer option objects and destructuring when a call has several parameters or likely extension points.
 - Name domain-significant constants instead of scattering magic strings or numbers.

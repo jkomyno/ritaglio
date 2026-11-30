@@ -199,3 +199,29 @@ test.each([
 
   expect(await result.catch((e: unknown) => e)).toMatchObject({ code })
 })
+
+test('ignores a creation time, author or thumbnail of the wrong type instead of failing', async () => {
+  const post = await extractReddit(url, {
+    provider: 'reddit',
+    fetch: from(payload({ created_utc: '0', author: 7, thumbnail: false, selftext_html: 4 })),
+  })
+
+  expect(post.publishedAt).toBeUndefined()
+  expect(post.author).toBeUndefined()
+  expect(post.thumbnailUrl).toBeUndefined()
+  expect(post.description).toBeUndefined()
+})
+
+test('leaves the publish date out when the timestamp is outside the date range', async () => {
+  const post = await extractReddit(url, { provider: 'reddit', fetch: from(payload({ created_utc: 1e20 })) })
+
+  expect(post.publishedAt).toBeUndefined()
+})
+
+test('rejects a submission whose required field has the wrong type', async () => {
+  const error = await extractReddit(url, { provider: 'reddit', fetch: from(payload({ is_self: 'yes' })) }).catch(
+    (caught: unknown) => caught,
+  )
+
+  expect(error).toMatchObject({ name: 'RedditError', code: 'invalidDocument' })
+})
