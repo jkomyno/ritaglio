@@ -21,7 +21,6 @@ console.log(doc.markdown)
 Every result has these fields:
 
 - `source`: `'article'`, `'arxiv'`, `'github'`, `'huggingface'`, `'reddit'`, `'x'`, or `'youtube'`. Check it before reading the fields of one source.
-- `schemaVersion`: `1`. It changes only when a result type changes incompatibly.
 - `canonicalUrl`: the public page. `citationUrl`: the URL to cite, pinned to a version or commit when the provider has one.
 - `title`: never empty.
 - `markdown`: the readable text.

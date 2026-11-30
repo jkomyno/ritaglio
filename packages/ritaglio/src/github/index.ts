@@ -67,7 +67,6 @@ export async function extractGitHub(input: string, options: ExtractGitHubOptions
 
     return {
       source: 'github',
-      schemaVersion: 1,
       canonicalUrl,
       citationUrl: rendered?.readme.sourceUrl ?? canonicalUrl + '/tree/' + commit,
       title: repo.repository,

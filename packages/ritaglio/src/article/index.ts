@@ -80,7 +80,6 @@ function markdownPage(document: ReadDocument): ArticleExtraction | undefined {
 
   return {
     source: 'article',
-    schemaVersion: 1,
     canonicalUrl: url,
     citationUrl: url,
     title,
@@ -180,7 +179,6 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
 
     return {
       source: 'article',
-      schemaVersion: 1,
       canonicalUrl,
       citationUrl: canonicalUrl,
       title: title || canonicalUrl,

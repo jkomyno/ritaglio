@@ -106,7 +106,6 @@ test('describes the thread with the shared envelope', async () => {
 
   expect(result).toMatchObject({
     source: 'x',
-    schemaVersion: 1,
     canonicalUrl: rootUrl,
     citationUrl: rootUrl,
     links: ['https://example.org/read'],

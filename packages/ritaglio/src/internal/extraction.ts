@@ -4,8 +4,6 @@ import type { SourceId } from './options'
 export interface ExtractionEnvelope<S extends SourceId> {
   /** The source that produced the result. The discriminant of `Extraction`. */
   source: S
-  /** Version of the result shape. Bumped on any incompatible change to any result type, never on additions. */
-  schemaVersion: 1
   /** The document's public page, not pinned to a version or commit. */
   canonicalUrl: string
   /** The most stable URL to cite: pinned to a version or commit when the provider offers one. */

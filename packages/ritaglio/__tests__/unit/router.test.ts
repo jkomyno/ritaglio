@@ -179,7 +179,6 @@ describe('extract', () => {
 
     expect(doc).toMatchObject({
       source: 'article',
-      schemaVersion: 1,
       title: 'Hello',
       canonicalUrl: 'https://example.org/post',
       citationUrl: 'https://example.org/post',

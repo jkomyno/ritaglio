@@ -498,6 +498,6 @@ test.each([
 test('titles an untitled page with its URL without adding a heading', async () => {
   const doc = await extractArticle(url, { feed: 'off', fetch: async () => html('<p>Just prose.</p>') })
 
-  expect(doc).toMatchObject({ source: 'article', schemaVersion: 1, title: url, citationUrl: url, bodyFrom: 'page' })
+  expect(doc).toMatchObject({ source: 'article', title: url, citationUrl: url, bodyFrom: 'page' })
   expect(doc.markdown).toBe('Just prose.\n')
 })

@@ -242,7 +242,6 @@ export async function extractHuggingFace(
 
     return {
       source: 'huggingface',
-      schemaVersion: 1,
       canonicalUrl,
       citationUrl: card?.sourceUrl ?? revisionUrl,
       title: info.id,

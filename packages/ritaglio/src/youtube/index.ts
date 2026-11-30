@@ -251,7 +251,6 @@ export async function extractYouTube(url: string, options: ExtractYouTubeOptions
 
     return {
       source: 'youtube',
-      schemaVersion: 1,
       canonicalUrl,
       citationUrl: canonicalUrl,
       title,

@@ -130,7 +130,6 @@ async function readPaper(reference: ArxivReference, session: Session): Promise<A
   const footer = '[arXiv](<' + abstractUrl + '>) · [PDF](<' + pdfUrl + '>)'
   const envelope = {
     source: 'arxiv',
-    schemaVersion: 1,
     canonicalUrl: 'https://arxiv.org/abs/' + metadata.id,
     citationUrl: abstractUrl,
   } as const

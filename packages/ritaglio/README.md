@@ -40,16 +40,15 @@ Ritaglio ships ESM only and runs on Node.js 24.11 or later and on Bun. Its one r
 
 Every result has eight shared fields.
 
-| Field           | Type       | Value                                                                                                                              |
-| --------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `source`        | `SourceId` | `'article'`, `'arxiv'`, `'github'`, `'huggingface'`, `'reddit'`, `'x'`, or `'youtube'`. Check it to read the fields of one source. |
-| `schemaVersion` | `1`        | The version of the result shape. It changes only when a result type changes incompatibly.                                          |
-| `canonicalUrl`  | `string`   | The document's public page, not pinned to a version or commit.                                                                     |
-| `citationUrl`   | `string`   | The URL to cite. It is pinned to a version or commit when the provider offers one.                                                 |
-| `title`         | `string`   | Never empty.                                                                                                                       |
-| `markdown`      | `string`   | The readable document. See [Markdown safety](#markdown-safety).                                                                    |
-| `links`         | `string[]` | Unique HTTP and HTTPS links from the content, in order of first appearance. Image URLs are in `images`.                            |
-| `images`        | `string[]` | Unique http(s) image URLs embedded in `markdown`, in order of first appearance.                                                    |
+| Field          | Type       | Value                                                                                                                              |
+| -------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `source`       | `SourceId` | `'article'`, `'arxiv'`, `'github'`, `'huggingface'`, `'reddit'`, `'x'`, or `'youtube'`. Check it to read the fields of one source. |
+| `canonicalUrl` | `string`   | The document's public page, not pinned to a version or commit.                                                                     |
+| `citationUrl`  | `string`   | The URL to cite. It is pinned to a version or commit when the provider offers one.                                                 |
+| `title`        | `string`   | Never empty.                                                                                                                       |
+| `markdown`     | `string`   | The readable document. See [Markdown safety](#markdown-safety).                                                                    |
+| `links`        | `string[]` | Unique HTTP and HTTPS links from the content, in order of first appearance. Image URLs are in `images`.                            |
+| `images`       | `string[]` | Unique http(s) image URLs embedded in `markdown`, in order of first appearance.                                                    |
 
 Source-specific fields are also at the top level. Check `source` to narrow the `Extraction` type.
 

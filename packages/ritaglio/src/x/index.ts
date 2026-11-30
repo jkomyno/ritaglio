@@ -173,7 +173,6 @@ export async function extractX(url: string, options: ExtractXOptions = {}): Prom
 
     return {
       source: 'x',
-      schemaVersion: 1,
       canonicalUrl: root.canonicalUrl,
       citationUrl: root.canonicalUrl,
       title: threadTitle(root),

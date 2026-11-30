@@ -118,7 +118,6 @@ test('reads the title, the description and the transcript in the spoken language
 
   expect(video).toMatchObject({
     source: 'youtube',
-    schemaVersion: 1,
     id,
     canonicalUrl: url,
     citationUrl: url,

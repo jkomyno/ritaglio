@@ -121,7 +121,6 @@ function submission(
   const published = typeof post.createdUtc === 'number' ? new Date(post.createdUtc * 1000) : undefined
   const result: RedditPost = {
     source: 'reddit',
-    schemaVersion: 1,
     canonicalUrl,
     citationUrl: canonicalUrl,
     title: post.title,

@@ -97,7 +97,6 @@ export async function extractGitHubWorkItem(
 
     return {
       source: 'github',
-      schemaVersion: 1,
       kind: item.kind,
       repository: item.repository,
       number,
