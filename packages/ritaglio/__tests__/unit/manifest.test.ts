@@ -55,7 +55,9 @@ const EXAMPLES: Record<SourceId, string> = {
 
 test('SourceId lists every source', () => {
   expectTypeOf<(typeof SOURCES)[number]>().toEqualTypeOf<SourceId>()
-  expectTypeOf<RitaglioModuleName>().toEqualTypeOf<'ritaglio' | `ritaglio/${SourceId}` | 'ritaglio/schema'>()
+  expectTypeOf<RitaglioModuleName>().toEqualTypeOf<
+    'ritaglio' | `ritaglio/${SourceId}` | 'ritaglio/discovery' | 'ritaglio/schema'
+  >()
 
   for (const source of SOURCES) {
     expect(classify(EXAMPLES[source])?.source).toBe(source)
@@ -64,18 +66,19 @@ test('SourceId lists every source', () => {
 
 test('the exports, the build entries, the type checks and the error table name the same modules', async () => {
   const config = await buildConfig()
-  const subpaths = ['.', './errors', './schema', ...SOURCES.map((source) => './' + source)].toSorted()
+  const subpaths = ['.', './errors', './discovery', './schema', ...SOURCES.map((source) => './' + source)].toSorted()
 
   expect(Object.keys(manifest.exports).toSorted()).toEqual(subpaths)
   expect(config.entrypoints.map(String).toSorted()).toEqual(subpaths)
   expect(config.entry).toEqual({
     index: 'src/index.ts',
     errors: 'src/errors/index.ts',
+    discovery: 'src/discovery/index.ts',
     schema: 'src/schema/index.ts',
     ...Object.fromEntries(SOURCES.map((source) => [source, 'src/' + source + '/index.ts'])),
   })
   expect(Object.keys(ERROR_CODES).toSorted()).toEqual(
-    ['ritaglio', 'ritaglio/schema', ...SOURCES.map((source) => 'ritaglio/' + source)].toSorted(),
+    ['ritaglio', 'ritaglio/schema', 'ritaglio/discovery', ...SOURCES.map((source) => 'ritaglio/' + source)].toSorted(),
   )
 
   for (const [subpath, target] of Object.entries(manifest.exports)) {

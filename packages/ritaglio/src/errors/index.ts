@@ -45,6 +45,8 @@ export interface ErrorCodeTable {
   readonly ritaglio: readonly ['invalidUrl', 'invalidOptions']
   readonly 'ritaglio/article': typeof EXTRACTION_ERROR_CODES
   readonly 'ritaglio/arxiv': typeof EXTRACTION_ERROR_CODES
+  /** The discovery providers: OpenAlex transport and payload failures. */
+  readonly 'ritaglio/discovery': typeof EXTRACTION_ERROR_CODES
   /** Adds `emptyRepository`: the repository exists but has no commits. */
   readonly 'ritaglio/github': readonly [...typeof EXTRACTION_ERROR_CODES, 'emptyRepository']
   readonly 'ritaglio/huggingface': typeof EXTRACTION_ERROR_CODES
@@ -60,6 +62,7 @@ export const ERROR_CODES: ErrorCodeTable = Object.freeze({
   ritaglio: Object.freeze(['invalidUrl', 'invalidOptions'] as const),
   'ritaglio/article': EXTRACTION_ERROR_CODES,
   'ritaglio/arxiv': EXTRACTION_ERROR_CODES,
+  'ritaglio/discovery': EXTRACTION_ERROR_CODES,
   'ritaglio/github': Object.freeze([...EXTRACTION_ERROR_CODES, 'emptyRepository'] as const),
   'ritaglio/huggingface': EXTRACTION_ERROR_CODES,
   'ritaglio/reddit': EXTRACTION_ERROR_CODES,

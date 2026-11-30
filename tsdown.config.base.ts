@@ -16,6 +16,7 @@ export const baseConfig = {
     github: 'src/github/index.ts',
     huggingface: 'src/huggingface/index.ts',
     youtube: 'src/youtube/index.ts',
+    discovery: 'src/discovery/index.ts',
   },
   outDir: 'build',
 
@@ -44,6 +45,7 @@ export const baseConfig = {
       './article',
       './reddit',
       './youtube',
+      './discovery',
     ],
     enabled: true,
     level: 'error',

@@ -33,16 +33,17 @@ The linked source references list additional fields.
 
 ## Pick the import
 
-| Import                 | Function                                 | Pass                                                        | Reference                                   |
-| ---------------------- | ---------------------------------------- | ----------------------------------------------------------- | ------------------------------------------- |
-| `ritaglio`             | `extract`                                | Any public http(s) URL                                      | This file                                   |
-| `ritaglio/article`     | `extractArticle`                         | Public article and documentation page URLs                  | [article.md](references/article.md)         |
-| `ritaglio/x`           | `extractX`                               | An `x.com` or `twitter.com` post URL                        | [x.md](references/x.md)                     |
-| `ritaglio/reddit`      | `extractReddit`                          | A Reddit permalink or `redd.it` link                        | [reddit.md](references/reddit.md)           |
-| `ritaglio/youtube`     | `extractYouTube`                         | A YouTube video, Short, or `youtu.be` link                  | [youtube.md](references/youtube.md)         |
-| `ritaglio/arxiv`       | `extractArxiv`                           | An arXiv abstract, HTML, or PDF URL                         | [arxiv.md](references/arxiv.md)             |
-| `ritaglio/github`      | `extractGitHub`, `extractGitHubWorkItem` | A public GitHub repository, issue, PR, or comment permalink | [github.md](references/github.md)           |
-| `ritaglio/huggingface` | `extractHuggingFace`                     | A public Hugging Face model or dataset root URL             | [huggingface.md](references/huggingface.md) |
+| Import                 | Function                                 | Pass                                                        | Reference                                                                                                  |
+| ---------------------- | ---------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `ritaglio`             | `extract`                                | Any public http(s) URL                                      | This file                                                                                                  |
+| `ritaglio/article`     | `extractArticle`                         | Public article and documentation page URLs                  | [article.md](references/article.md)                                                                        |
+| `ritaglio/x`           | `extractX`                               | An `x.com` or `twitter.com` post URL                        | [x.md](references/x.md)                                                                                    |
+| `ritaglio/reddit`      | `extractReddit`                          | A Reddit permalink or `redd.it` link                        | [reddit.md](references/reddit.md)                                                                          |
+| `ritaglio/youtube`     | `extractYouTube`                         | A YouTube video, Short, or `youtu.be` link                  | [youtube.md](references/youtube.md)                                                                        |
+| `ritaglio/arxiv`       | `extractArxiv`                           | An arXiv abstract, HTML, or PDF URL                         | [arxiv.md](references/arxiv.md)                                                                            |
+| `ritaglio/github`      | `extractGitHub`, `extractGitHubWorkItem` | A public GitHub repository, issue, PR, or comment permalink | [github.md](references/github.md)                                                                          |
+| `ritaglio/huggingface` | `extractHuggingFace`                     | A public Hugging Face model or dataset root URL             | [huggingface.md](references/huggingface.md)                                                                |
+| `ritaglio/discovery`   | `discover`                               | Seed URLs and providers, with budgets                       | [Discovery](https://github.com/jkomyno/ritaglio/tree/main/packages/ritaglio#discover-literature-and-links) |
 
 Import a source subpath to call it directly. Pass its settings at the top level of the options object. An unsupported URL throws `invalidUrl` before any request.
 
@@ -56,6 +57,39 @@ Import a source subpath to call it directly. Pass its settings at the top level 
 - `env`: credentials by name. Ritaglio never reads `process.env` itself. It reads `GH_TOKEN`, then `GITHUB_TOKEN`, for GitHub, `HF_TOKEN` for Hugging Face, and `REDDIT_ACCESS_TOKEN` for Reddit. Every source works without them.
 - `sources`: the sources allowed to run, such as `['arxiv', 'github']`. The result type narrows to them.
 - `article: { feed, preferMarkdown }`, `x: { mode }`, `reddit: { provider }`, `huggingface: { revision }`, and `youtube: { timestamps, publishedAt }` apply when the named source runs.
+
+## Discover related work
+
+Use `discover` from `ritaglio/discovery` to grow a literature collection from a few seed URLs and topic terms, or to select the links a seed page mentions. It returns metadata with provenance and keeps no Markdown.
+
+```ts
+import { discover, openAlexProvider, rankLiterature } from 'ritaglio/discovery'
+
+const run = await discover({
+  seeds: ['https://arxiv.org/abs/2607.13491'],
+  providers: [openAlexProvider({ query: ['"looped transformers"'], sort: 'balanced', directions: ['cited-by'] })],
+  maxDepth: 1,
+  maxRequests: 12,
+  decide: (_, { relation }) => ({ keep: true, expand: relation === 'seed' }),
+})
+
+const readingList = rankLiterature(run, { terms: ['looped transformers'], limit: 10 })
+```
+
+The traversal is breadth-first, one hop by default. Seeds and term-search hits are depth 0. `maxDepth` counts hops, `maxNodes` (100), `maxEdges` (400), `maxRequests` (100) and `perExpansion` (25) bound retention and network attempts, and `concurrency` (4) bounds the calls in flight. Predicate `decide(candidate, provenance)` returns `{ keep, expand }`. It runs before any request, so a match with `expand: false` is kept and never fetched. A bridge node stays with `kept: false` so every edge target resolves.
+
+Read `issues` for a provider failure and `truncated` for a cap or a partial page. The `maxDepth` boundary is not truncation. Request failures on one root do not fail the others.
+
+Each ranked result reports the matched terms, the seeds that reached it through citations, and the search queries that found it. Use `literatureNeighbors(run, idOrUrl)` to follow observed references and citing papers in either direction without another request.
+
+Open a selected paper with `extract`. Use the pinned `citationUrl` and a section, equation, or PDF page when recording what a paper shows. If arXiv returns `format: 'abstract'`, use `pdfUrl` to inspect the argument before attributing it.
+
+- `linkProvider()` reads public GitHub READMEs and documentation through the existing source readers, and turns extraction links into matches. A discovered link is requested only after `decide` runs.
+- `openAlexProvider({ query, from, to, venue, sort, directions, apiKey })` searches works and walks citations. `query` entries are separate queries, each with its own share of `perExpansion`. `sort` orders topic searches and incoming citations: `'newest'` is publication date descending, and opt-in `'balanced'` splits each list's share between a newest-first page and a default-order page, with the odd slot to newest and a share of one making only the newest request. Overlapping pages are deduped, and each extra request counts toward `maxRequests`. References keep OpenAlex's order. Date and venue filters apply to search and to incoming citations, not to references. `venue` takes an OpenAlex source ID or `NeurIPS`.
+- A custom provider implements `search` or `expand` and uses `context.fetch`, `context.signal`, and `context.limit` to stay inside the run's budgets and your URL guard. For local documents, pass the public URLs they link to as extra seeds instead of sending private content.
+- `discover` validates the options and seeds before any request. A seed must be an http(s) URL without credentials.
+
+Every README option, the exact defaults, and the guarded fetch example are in [the discovery reference](https://github.com/jkomyno/ritaglio/tree/main/packages/ritaglio#discover-literature-and-links).
 
 ## Parse an extraction with a schema
 

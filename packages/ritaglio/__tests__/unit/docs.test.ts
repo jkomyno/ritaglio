@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import * as root from 'ritaglio'
 import * as article from 'ritaglio/article'
 import * as arxiv from 'ritaglio/arxiv'
+import * as discovery from 'ritaglio/discovery'
 import * as errors from 'ritaglio/errors'
 import * as github from 'ritaglio/github'
 import * as huggingface from 'ritaglio/huggingface'
@@ -20,6 +21,7 @@ const modules: Record<string, Record<string, unknown>> = {
   ritaglio: root,
   'ritaglio/article': article,
   'ritaglio/arxiv': arxiv,
+  'ritaglio/discovery': discovery,
   'ritaglio/errors': errors,
   'ritaglio/github': github,
   'ritaglio/huggingface': huggingface,

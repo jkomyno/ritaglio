@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { extract, RouterError } from 'ritaglio'
 import { ArticleError, extractArticle } from 'ritaglio/article'
 import { ArxivError, extractArxiv } from 'ritaglio/arxiv'
+import { discover, linkProvider, openAlexProvider } from 'ritaglio/discovery'
 import { isRitaglioError, RitaglioError } from 'ritaglio/errors'
 import { extractGitHub, GitHubError } from 'ritaglio/github'
 import { extractHuggingFace, HuggingFaceError } from 'ritaglio/huggingface'
@@ -66,6 +67,60 @@ test('ritaglio/github extracts a repository from snake_case API fields', async (
   assert.equal(result.defaultBranch, 'main')
   assert.equal(result.stars, 3)
   assert.equal(result.commit, commit)
+})
+
+// oxlint-disable-next-line typescript/no-floating-promises -- node:test schedules the returned promise itself.
+test('ritaglio/discovery walks a custom provider from its build', async () => {
+  const limits: number[] = []
+  const result = await discover({
+    seeds: [{ url: 'https://example.org/seed', title: 'Seed' }],
+    providers: [
+      {
+        name: 'fixture',
+        async expand(candidate, context) {
+          limits.push(context.limit)
+
+          return {
+            matches: [
+              {
+                candidate: { url: 'https://example.org/neighbor', title: 'Neighbor' },
+                relation: 'link',
+                evidence: candidate.url,
+              },
+            ],
+          }
+        },
+      },
+    ],
+    maxDepth: 1,
+    maxNodes: 10,
+    maxEdges: 10,
+    perExpansion: 3,
+  })
+  const byUrl = new Map(result.nodes.map((node) => [node.url, node]))
+  const seed = byUrl.get('https://example.org/seed')
+  const neighbor = byUrl.get('https://example.org/neighbor')
+  const link = result.edges.find((edge) => edge.relation === 'link')
+
+  assert.deepEqual(limits, [3])
+  assert.equal(result.requests, 0)
+  assert.deepEqual([...byUrl.keys()].toSorted(), ['https://example.org/neighbor', 'https://example.org/seed'])
+  assert.equal(seed?.depth, 0)
+  assert.equal(neighbor?.depth, 1)
+  assert.equal(neighbor?.kept, true)
+  assert.equal(result.edges.length, 2)
+  assert.equal(result.edges.find((edge) => edge.relation === 'seed')?.target, seed?.id)
+  assert.equal(link?.parent, seed?.id)
+  assert.equal(link?.target, neighbor?.id)
+  assert.equal(link?.evidence, 'https://example.org/seed')
+  assert.deepEqual(result.issues, [])
+  assert.deepEqual(result.truncated, [])
+})
+
+// oxlint-disable-next-line typescript/no-floating-promises -- node:test schedules the returned promise itself.
+test('ritaglio/discovery names its built-in providers', async () => {
+  assert.equal(linkProvider().name, 'ritaglio')
+  assert.equal(openAlexProvider().name, 'openalex')
 })
 
 const routed: [string, string, abstract new (...args: never[]) => RitaglioError][] = [

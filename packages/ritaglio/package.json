@@ -126,6 +126,13 @@
         "types": "./build/youtube.d.mts",
         "default": "./build/youtube.mjs"
       }
+    },
+    "./discovery": {
+      "import": {
+        "@ritaglio/source": "./src/discovery/index.ts",
+        "types": "./build/discovery.d.mts",
+        "default": "./build/discovery.mjs"
+      }
     }
   },
   "scripts": {

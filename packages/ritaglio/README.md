@@ -11,6 +11,7 @@ Ritaglio turns public URLs into Markdown and typed metadata on the server. It re
 - [Call Ritaglio from an agent tool](#call-ritaglio-from-an-agent-tool)
 - [Guard untrusted URLs](#guard-untrusted-urls)
 - [Sources](#sources): [articles](#web-articles), [X](#x-posts-articles-and-threads), [Reddit](#reddit-posts), [YouTube](#youtube-videos), [arXiv](#arxiv-papers), [GitHub](#github-repositories), [Hugging Face](#hugging-face-models-and-datasets)
+- [Discover literature and links](#discover-literature-and-links)
 - [Network rules](#network-rules)
 - [Agent skill](#agent-skill)
 
@@ -332,18 +333,19 @@ Ritaglio escapes or converts author HTML and drops URL schemes such as `javascri
 
 Import a source subpath to call that source directly and get its result type. The table also lists the schema and error helpers.
 
-| Subpath                | Function                                 | Result                                         | Error class        | Codes                     |
-| ---------------------- | ---------------------------------------- | ---------------------------------------------- | ------------------ | ------------------------- |
-| `ritaglio`             | `extract`, `classify`                    | `Extraction`                                   | `RouterError`      | `ROUTER_ERROR_CODES`      |
-| `ritaglio/article`     | `extractArticle`                         | `ArticleExtraction`                            | `ArticleError`     | `ARTICLE_ERROR_CODES`     |
-| `ritaglio/x`           | `extractX`                               | `XExtraction`                                  | `XError`           | `X_ERROR_CODES`           |
-| `ritaglio/reddit`      | `extractReddit`                          | `RedditExtraction`                             | `RedditError`      | `REDDIT_ERROR_CODES`      |
-| `ritaglio/youtube`     | `extractYouTube`                         | `YouTubeExtraction`                            | `YouTubeError`     | `YOUTUBE_ERROR_CODES`     |
-| `ritaglio/arxiv`       | `extractArxiv`                           | `ArxivExtraction`                              | `ArxivError`       | `ARXIV_ERROR_CODES`       |
-| `ritaglio/github`      | `extractGitHub`, `extractGitHubWorkItem` | `GitHubExtraction`, `GitHubWorkItemExtraction` | `GitHubError`      | `GITHUB_ERROR_CODES`      |
-| `ritaglio/huggingface` | `extractHuggingFace`                     | `HuggingFaceExtraction`                        | `HuggingFaceError` | `HUGGINGFACE_ERROR_CODES` |
-| `ritaglio/schema`      | `parseExtraction`                        | Schema output                                  | `SchemaError`      | `SCHEMA_ERROR_CODES`      |
-| `ritaglio/errors`      | `isRitaglioError`                        |                                                | `RitaglioError`    | `ERROR_CODES`             |
+| Subpath                | Function                                       | Result                                         | Error class        | Codes                     |
+| ---------------------- | ---------------------------------------------- | ---------------------------------------------- | ------------------ | ------------------------- |
+| `ritaglio`             | `extract`, `classify`                          | `Extraction`                                   | `RouterError`      | `ROUTER_ERROR_CODES`      |
+| `ritaglio/article`     | `extractArticle`                               | `ArticleExtraction`                            | `ArticleError`     | `ARTICLE_ERROR_CODES`     |
+| `ritaglio/x`           | `extractX`                                     | `XExtraction`                                  | `XError`           | `X_ERROR_CODES`           |
+| `ritaglio/reddit`      | `extractReddit`                                | `RedditExtraction`                             | `RedditError`      | `REDDIT_ERROR_CODES`      |
+| `ritaglio/youtube`     | `extractYouTube`                               | `YouTubeExtraction`                            | `YouTubeError`     | `YOUTUBE_ERROR_CODES`     |
+| `ritaglio/arxiv`       | `extractArxiv`                                 | `ArxivExtraction`                              | `ArxivError`       | `ARXIV_ERROR_CODES`       |
+| `ritaglio/github`      | `extractGitHub`, `extractGitHubWorkItem`       | `GitHubExtraction`, `GitHubWorkItemExtraction` | `GitHubError`      | `GITHUB_ERROR_CODES`      |
+| `ritaglio/huggingface` | `extractHuggingFace`                           | `HuggingFaceExtraction`                        | `HuggingFaceError` | `HUGGINGFACE_ERROR_CODES` |
+| `ritaglio/discovery`   | `discover`, `linkProvider`, `openAlexProvider` | `DiscoveryResult`                              |                    |                           |
+| `ritaglio/schema`      | `parseExtraction`                              | Schema output                                  | `SchemaError`      | `SCHEMA_ERROR_CODES`      |
+| `ritaglio/errors`      | `isRitaglioError`                              |                                                | `RitaglioError`    | `ERROR_CODES`             |
 
 A source function takes the URL and its options: `timeoutMs`, `signal`, `fetch`, and `env`, plus that source's settings at the top level instead of under its name. It throws `invalidUrl` before any request when the URL is not its kind.
 
@@ -664,6 +666,136 @@ Pass a public model or dataset root URL. Ritaglio resolves the revision, then re
 - `isSafetensorsDtype(value)` and `isGgufFileEncoding(value)` narrow an unknown value to its literal union. `safetensorsDtypeSchema` and `ggufFileEncodingSchema` are the same lists as JSON Schema enums, so `z.enum(safetensorsDtypeSchema.enum)` builds a Zod validator.
 
 </details>
+
+## Discover literature and links
+
+`ritaglio/discovery` grows a literature collection from seed papers and topic terms, and selects the links a page mentions. It returns metadata with provenance, never Markdown, and it fetches a discovered URL only when the traversal expands it.
+
+```ts
+import { discover, linkProvider, openAlexProvider } from 'ritaglio/discovery'
+
+const run = await discover({
+  seeds: ['https://arxiv.org/abs/2607.13491'],
+  providers: [
+    openAlexProvider({
+      query: ['"looped transformers"'],
+      from: '2026-11-01',
+      sort: 'balanced',
+    }),
+    linkProvider(),
+  ],
+  maxDepth: 1,
+  maxRequests: 20,
+  decide(candidate, provenance) {
+    const { hostname } = new URL(candidate.url)
+
+    return {
+      keep: hostname === 'arxiv.org' || hostname === 'github.com',
+      expand: provenance.relation === 'seed',
+    }
+  },
+})
+
+const papers = run.nodes.filter((node) => node.kept && new URL(node.url).hostname === 'arxiv.org')
+const repositories = run.nodes.filter((node) => node.kept && new URL(node.url).hostname === 'github.com')
+```
+
+The traversal runs in stable breadth-first layers. Provider calls run concurrently up to `concurrency`, and results are applied in seed, provider, and match order, so a slow call does not reorder the output. Seeds and search matches are depth 0, even with `maxDepth: 0`. A provider's search can run without any seed, which is how a fresh preprint that cites none of your seeds still arrives.
+
+Use a separate budget to follow the links in the README of a repository you select.
+
+```ts
+import { discover, linkProvider } from 'ritaglio/discovery'
+
+const docs = await discover({
+  seeds: ['https://github.com/jkomyno/ritaglio'],
+  providers: [linkProvider()],
+  maxDepth: 1,
+  maxNodes: 25,
+  maxRequests: 25,
+  decide(candidate) {
+    const github = new URL(candidate.url).hostname === 'github.com'
+
+    return { keep: github, expand: github }
+  },
+})
+```
+
+`nodes.filter((node) => node.kept)` is your URL list. Metadata-only bridges stay in `nodes` with `kept: false` so every `edges` target resolves. Call `extract` when you want a document, with the same `fetch` guard.
+
+### Discovery options
+
+| Option         | Type                                | Default                     | Effect                                                                                                                                               |
+| -------------- | ----------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `seeds`        | `(string \| DiscoveryCandidate)[]`  | `[]`                        | Roots. Each entry is an http(s) URL or a candidate. Credentials and other schemes throw before any request.                                          |
+| `providers`    | `DiscoveryProvider[]`               | required                    | Search and expansion sources for this run.                                                                                                           |
+| `decide`       | `(candidate, provenance) => Policy` | keep and expand every match | Runs for a seed and every match before any request. `keep` selects output, `expand` queues neighbors. `{ keep: false, expand: false }` drops a node. |
+| `maxDepth`     | `number`                            | `1`                         | Hops from a root. Seeds and search matches are depth 0.                                                                                              |
+| `maxNodes`     | `number`                            | `100`                       | Nodes retained, including unkept bridges.                                                                                                            |
+| `maxEdges`     | `number`                            | `400`                       | Edges retained.                                                                                                                                      |
+| `maxRequests`  | `number`                            | `100`                       | HTTP attempts through `context.fetch`, redirect hops included. `0` still runs providers that answer in memory and blocks network work.               |
+| `perExpansion` | `number`                            | `25`                        | Matches one provider call may return. The provider reads it as `context.limit`.                                                                      |
+| `concurrency`  | `number`                            | `4`                         | Provider calls and HTTP attempts in flight, from 1 to 4.                                                                                             |
+| `timeoutMs`    | `number`                            | `20000`                     | One deadline for the whole traversal.                                                                                                                |
+| `signal`       | `AbortSignal`                       | none                        | Aborting rejects with the signal's reason.                                                                                                           |
+| `fetch`        | `Fetch`                             | `globalThis.fetch`          | Makes every request of the built-in providers, including each redirect hop.                                                                          |
+
+`truncated` names the cap that stopped the run (`nodes`, `edges`, `requests`) or a partial provider page (`<provider>:page`). A configured `maxDepth` boundary is not a truncation.
+
+A result has `nodes`, `edges`, `issues`, `truncated`, and `requests`. `requests` counts HTTP attempts. `issues` keeps provider failures without failing unrelated roots. Each edge carries `target` plus the provenance fields `parent`, `provider`, `relation`, `evidence`, and `depth`. Search evidence is the exact query. Link evidence is the citation URL of the referring extraction.
+
+Ritaglio keys a resource by canonical URL identity. GitHub owner and repository case variants merge, as do the abstract, HTML, and PDF URLs of one arXiv work, including pinned versions and DOIs with their normalized DOI URL. The first spelling stays in `url`, and other spellings move to `aliases`, so a versioned URL remains available for `extract`. Navigation fragments are dropped. Query strings and source-specific anchors are kept, including a selected GitHub issue or PR comment.
+
+### Built-in providers
+
+`linkProvider()` expands a page's hyperlinks. It has no search. It runs the existing source readers through your `fetch` and `signal`, returns the extraction metadata as `source`, and turns `links` into `link` matches with the citation URL as evidence. A GitHub repository keeps its repository URL as the node identity. Its README blob is link evidence, not the node URL. A selected issue or PR comment keeps its anchored URL and is never aliased to the unanchored issue. A failed extraction becomes an issue on the parent node.
+
+`openAlexProvider` searches works and walks citations. It resolves an OpenAlex work URL, a DOI link, or an arXiv URL. It prefers the arXiv URL when available and keeps verified DOI and OpenAlex URLs as aliases.
+
+| Option       | Type                                    | Default       | Effect                                                                                               |
+| ------------ | --------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
+| `query`      | `string[]`                              | none          | Search terms or quoted phrases. Each entry is a separate query with its own share of `perExpansion`. |
+| `from`, `to` | `string`                                | none          | Publication date bounds, as `YYYY-MM-DD`.                                                            |
+| `venue`      | `string`                                | none          | An OpenAlex source ID such as `S4363606243`, or `NeurIPS` or `NIPS`.                                 |
+| `sort`       | `'relevance' \| 'newest' \| 'balanced'` | `'relevance'` | Order of topic searches and incoming citations. See below.                                           |
+| `directions` | `('references' \| 'cited-by')[]`        | both          | Citation directions to walk for a work candidate.                                                    |
+| `apiKey`     | `string`                                | none          | Sent as `Authorization: Bearer` and never echoed in an issue or URL.                                 |
+
+Search runs on its own, so a fresh preprint that cites none of your seeds can still arrive. A query, a date bound, and a venue are the filters the provider accepts.
+
+- `from`, `to`, and `venue` filter topic searches and incoming citations. References keep their older outbound works, because a bibliography predates the window you set.
+- `sort` orders topic searches and incoming citations. `'newest'` asks OpenAlex for publication date descending. `'balanced'` is opt-in: it splits each list's existing `perExpansion` share between a newest-first request and a default-order request. The odd slot goes to newest, and a share of one makes only the newest request. The two pages can overlap, Ritaglio dedupes their matches, and the extra request counts toward `maxRequests`.
+- Outbound references keep OpenAlex's order in every mode, and `sort` does not change the date or venue filters or the citation semantics.
+- A venue filter matches a work if any of its locations carries that source ID. A paper listed in the NeurIPS proceedings still matches when it also has an arXiv copy.
+- OpenAlex may not have indexed a citation yet, so `cited-by` can return fewer matches than a term search. That is why the example runs both.
+- When a work has neither a DOI nor an arXiv URL, the provider uses a landing page or its OpenAlex work URL and returns the metadata it has. Ritaglio deduplicates by identifier and URL aliases.
+
+Use `rankLiterature(run, { terms, limit })` to score kept candidates locally after discovery.
+
+### Write a provider
+
+Implement `DiscoveryProvider` when your candidates come from somewhere the built-in providers do not cover, such as an index of local documents. `context.fetch`, `context.signal`, and `context.limit` keep the provider inside the same URL guard and the same budgets.
+
+```ts
+import type { DiscoveryProvider } from 'ritaglio/discovery'
+
+const citedBy = new Map([['https://arxiv.org/abs/2607.13491', ['https://example.org/local-notes']]])
+
+const localNotes: DiscoveryProvider = {
+  name: 'local-notes',
+  async expand(candidate, context) {
+    const urls = citedBy.get(candidate.url) ?? []
+
+    return {
+      matches: urls.slice(0, context.limit).map((url) => ({ candidate: { url }, relation: 'link' })),
+    }
+  },
+}
+```
+
+A provider returns `matches` in one `DiscoveryPage`, with `source` for metadata learned about the expanded parent and `truncated: true` when it had more matches than it returned. Ritaglio applies `decide` to every match before the next layer.
+
+Your code can also read a local document yourself and pass the public URLs it links to as extra `seeds`. Ritaglio never reads a private file or a private repository on its own. `discover` validates the options and every seed before the first request.
 
 ## Network rules
 

@@ -275,7 +275,7 @@ test('every result carries the shared envelope, discriminated by source', () => 
 })
 
 test('the router and every source share one table of modules and codes', () => {
-  type SourceModule = Exclude<RitaglioModuleName, 'ritaglio' | 'ritaglio/schema'>
+  type SourceModule = Exclude<RitaglioModuleName, 'ritaglio' | 'ritaglio/discovery' | 'ritaglio/schema'>
 
   expectTypeOf<SourceModule>().toEqualTypeOf<`ritaglio/${SourceId}`>()
   expect(ERROR_CODES.ritaglio).toBe(ROUTER_ERROR_CODES)
