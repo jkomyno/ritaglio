@@ -16,8 +16,6 @@ The Release workflow in `.github/workflows/release.yaml` uses Changesets.
 - Pushing changesets to `main` opens or updates a version pull request with the version bump and changelog.
 - Merging that pull request builds the package and runs `changeset publish` through trusted publishing.
 
-CI publishes installable pull request previews through pkg.pr.new. [pkg.pr.new](https://pkg.pr.new)
-
 ## npm trusted publisher
 
 The npm package `ritaglio` trusts the GitHub Actions workflow `release.yaml` in `jkomyno/ritaglio` with permission to publish. The job requests an OIDC token with `id-token: write`. npm uses that token for publication and attaches provenance to the release.
