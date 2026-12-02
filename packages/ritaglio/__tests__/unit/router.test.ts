@@ -14,6 +14,7 @@ import type { ArticleExtraction } from 'ritaglio/article'
 import type { ArxivExtraction } from 'ritaglio/arxiv'
 import { ERROR_CODES, isRitaglioError, type RitaglioModuleName } from 'ritaglio/errors'
 import type { GitHubExtraction, GitHubWorkItemExtraction } from 'ritaglio/github'
+import type { HackerNewsExtraction } from 'ritaglio/hackernews'
 import type { HuggingFaceExtraction } from 'ritaglio/huggingface'
 import type { RedditExtraction } from 'ritaglio/reddit'
 import type { XExtraction } from 'ritaglio/x'
@@ -33,6 +34,7 @@ describe('classify', () => {
     ],
     ['https://redd.it/ABC123', { source: 'reddit', key: 'reddit:abc123', id: 'abc123' }],
     ['https://old.reddit.com/r/example/comments/abc123/results/', { source: 'reddit', key: 'reddit:abc123' }],
+    ['https://news.ycombinator.com/item?id=8863#8865', { source: 'hackernews', key: 'hackernews:8863', id: '8863' }],
     [
       'https://www.arxiv.org/pdf/2506.11992v1.pdf?download=1',
       {
@@ -107,6 +109,8 @@ describe('classify', () => {
     'https://x.com/example/articles/123',
     'https://arxiv.org/abs/2506.11992v0',
     'https://www.reddit.com/r/example/',
+    'https://news.ycombinator.com/news',
+    'https://news.ycombinator.com/user?id=dhouston',
     'https://www.youtube.com/@channel',
   ])('sends %s, a page its host source does not extract, to article', (url) => {
     expect(classify(url)?.source).toBe('article')
@@ -126,6 +130,10 @@ describe('classify', () => {
     ['https://arxiv.org/pdf/2500.11992', ['arxiv']],
     ['https://arxiv.org/abs/2506.11992.pdf', ['arxiv']],
     ['https://github.com/example/project/issues', ['github', 'arxiv']],
+    ['https://news.ycombinator.com.evil.example/item?id=1', ['hackernews']],
+    ['https://user@news.ycombinator.com/item?id=1', ['hackernews', 'article']],
+    ['https://news.ycombinator.com:8443/item?id=1', ['hackernews', 'article']],
+    ['ftp://news.ycombinator.com/item?id=1', ['hackernews']],
     ['ftp://example.org/file', undefined],
     ['https://user:secret@example.org/post', undefined],
     ['not a url', undefined],
@@ -148,6 +156,10 @@ describe('classify', () => {
     )
   })
 
+  test('sends a Hacker News item to article when hackernews is not allowed', () => {
+    expect(classify('https://news.ycombinator.com/item?id=8863', { sources: ['article'] })?.source).toBe('article')
+  })
+
   test('narrows the reference to the allowed sources', () => {
     expectTypeOf(classify('https://arxiv.org/abs/2506.11992', { sources: ['arxiv'] })).toEqualTypeOf<
       UrlReferenceOf<'arxiv'> | undefined
@@ -159,6 +171,7 @@ describe('extract', () => {
   test.each([
     ['https://x.com/i/status/1', 'ritaglio/x'],
     ['https://redd.it/abc123', 'ritaglio/reddit'],
+    ['https://news.ycombinator.com/item?id=8863', 'ritaglio/hackernews'],
     ['https://arxiv.org/abs/2506.11992', 'ritaglio/arxiv'],
     ['https://github.com/example/project', 'ritaglio/github'],
     ['https://huggingface.co/example/demo', 'ritaglio/huggingface'],
@@ -261,11 +274,13 @@ test('every result carries the shared envelope, discriminated by source', () => 
   expectTypeOf<ExtractionOf<'x'>>().toEqualTypeOf<XExtraction>()
   expectTypeOf<ExtractionOf<'article'>>().toEqualTypeOf<ArticleExtraction>()
   expectTypeOf<ExtractionOf<'reddit'>>().toEqualTypeOf<RedditExtraction>()
+  expectTypeOf<ExtractionOf<'hackernews'>>().toEqualTypeOf<HackerNewsExtraction>()
   expectTypeOf<ExtractionOf<'huggingface'>>().toEqualTypeOf<HuggingFaceExtraction>()
   expectTypeOf<ExtractionOf<'youtube'>>().toEqualTypeOf<YouTubeExtraction>()
   expectTypeOf<ArticleExtraction>().toMatchTypeOf<ExtractionEnvelope<'article'>>()
   expectTypeOf<ArxivExtraction>().toMatchTypeOf<ExtractionEnvelope<'arxiv'>>()
   expectTypeOf<GitHubExtraction>().toMatchTypeOf<ExtractionEnvelope<'github'>>()
+  expectTypeOf<HackerNewsExtraction>().toMatchTypeOf<ExtractionEnvelope<'hackernews'>>()
   expectTypeOf<HuggingFaceExtraction>().toMatchTypeOf<ExtractionEnvelope<'huggingface'>>()
   expectTypeOf<RedditExtraction>().toMatchTypeOf<ExtractionEnvelope<'reddit'>>()
   expectTypeOf<XExtraction>().toMatchTypeOf<ExtractionEnvelope<'x'>>()

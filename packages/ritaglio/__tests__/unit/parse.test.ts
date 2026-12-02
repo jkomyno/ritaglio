@@ -3,6 +3,7 @@ import { parseExtraction } from 'ritaglio/schema'
 import {
   array,
   boolean,
+  lazy,
   literal,
   number,
   object,
@@ -15,6 +16,7 @@ import {
   unknown,
   withDefault,
 } from '../../src/internal/parse'
+import type { Schema } from '../../src/internal/parse'
 
 test('object keeps the listed fields, drops the rest, and reports each failing field with its path', () => {
   const user = object({ name: string, admin: boolean, address: object({ city: string }) })
@@ -82,6 +84,22 @@ test('array parses every item and names the index of a failing one', () => {
   expect(parse(array(number), [1, 2])).toEqual({ value: [1, 2] })
   expect(parse(array(number), [1, 'x'])).toEqual({ issues: [{ message: 'Expected a number.', path: [1] }] })
   expect(parse(array(number), {})).toEqual({ issues: [{ message: 'Expected an array.' }] })
+})
+
+test('lazy parses a schema that contains itself', () => {
+  interface Tree {
+    name: string
+    children: Tree[]
+  }
+
+  const tree: Schema<Tree> = object({ name: string, children: array(lazy(() => tree)) })
+
+  expect(parse(tree, { name: 'a', children: [{ name: 'b', children: [] }] })).toEqual({
+    value: { name: 'a', children: [{ name: 'b', children: [] }] },
+  })
+  expect(parse(tree, { name: 'a', children: [{ name: 1, children: [] }] }).issues).toEqual([
+    { message: 'Expected a string.', path: ['children', 0, 'name'] },
+  ])
 })
 
 test('literal accepts only the expected value', () => {

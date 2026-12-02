@@ -3,6 +3,7 @@ import { parseAST } from 'md4x/napi'
 import { extractArticle } from 'ritaglio/article'
 import { extractArxiv } from 'ritaglio/arxiv'
 import { extractGitHub } from 'ritaglio/github'
+import { extractHackerNews } from 'ritaglio/hackernews'
 import { extractHuggingFace } from 'ritaglio/huggingface'
 import { extractReddit } from 'ritaglio/reddit'
 import { extractX } from 'ritaglio/x'
@@ -20,6 +21,15 @@ const post = {
 
 async function reddit(selftext: string) {
   return extractReddit(redditUrl, { fetch: async () => Response.json({ data: [{ ...post, selftext }] }) })
+}
+
+async function hackerNews(text: string) {
+  const item = { type: 'comment', created_at_i: 1, title: null, url: null, points: null, text }
+  const reply = { ...item, id: 2, author: 'b', children: [] }
+
+  return extractHackerNews('https://news.ycombinator.com/item?id=1', {
+    fetch: async () => Response.json({ ...item, id: 1, author: 'a', children: [reply] }),
+  })
 }
 
 const hubUrl = 'https://huggingface.co/example/demo'
@@ -183,6 +193,13 @@ describe('author Markdown', () => {
 describe('every source keeps raw HTML and unsafe destinations out of its Markdown', () => {
   test('reddit', async () => {
     expect(violations((await reddit(hostile)).markdown)).toEqual([])
+  })
+
+  test('hackernews', async () => {
+    const escaped = hostile.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+
+    expect(violations((await hackerNews(hostile)).markdown)).toEqual([])
+    expect(violations((await hackerNews(escaped)).markdown)).toEqual([])
   })
 
   test('huggingface', async () => {
