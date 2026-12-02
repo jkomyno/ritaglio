@@ -49,6 +49,7 @@ export interface ErrorCodeTable {
   readonly 'ritaglio/discovery': typeof EXTRACTION_ERROR_CODES
   /** Adds `emptyRepository`: the repository exists but has no commits. */
   readonly 'ritaglio/github': readonly [...typeof EXTRACTION_ERROR_CODES, 'emptyRepository']
+  readonly 'ritaglio/hackernews': typeof EXTRACTION_ERROR_CODES
   readonly 'ritaglio/huggingface': typeof EXTRACTION_ERROR_CODES
   readonly 'ritaglio/reddit': typeof EXTRACTION_ERROR_CODES
   /** Adds `unsupportedContent`: the post has no text, media, or article content Ritaglio can render. */
@@ -64,6 +65,7 @@ export const ERROR_CODES: ErrorCodeTable = Object.freeze({
   'ritaglio/arxiv': EXTRACTION_ERROR_CODES,
   'ritaglio/discovery': EXTRACTION_ERROR_CODES,
   'ritaglio/github': Object.freeze([...EXTRACTION_ERROR_CODES, 'emptyRepository'] as const),
+  'ritaglio/hackernews': EXTRACTION_ERROR_CODES,
   'ritaglio/huggingface': EXTRACTION_ERROR_CODES,
   'ritaglio/reddit': EXTRACTION_ERROR_CODES,
   'ritaglio/x': Object.freeze([...EXTRACTION_ERROR_CODES, 'unsupportedContent'] as const),

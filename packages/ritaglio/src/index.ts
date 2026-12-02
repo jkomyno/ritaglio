@@ -2,6 +2,7 @@ import { matchArticleUrl } from './article/url'
 import { matchArxivUrl } from './arxiv/url'
 import { ERROR_CODES, RitaglioError } from './errors'
 import { matchGitHubUrl, matchGitHubWorkItemUrl } from './github/url'
+import { isHackerNewsItemUrl, matchHackerNewsUrl } from './hackernews/url'
 import { matchHuggingFaceUrl } from './huggingface/url'
 import { matchRedditUrl } from './reddit/url'
 import { matchXUrl } from './x/url'
@@ -11,6 +12,7 @@ import type { ArticleExtraction, ArticleSettings } from './article/index'
 import type { ArxivExtraction } from './arxiv/index'
 import type { ErrorCodeTable } from './errors'
 import type { GitHubExtraction, GitHubWorkItemExtraction } from './github/index'
+import type { HackerNewsExtraction, HackerNewsSettings } from './hackernews/index'
 import type { HuggingFaceExtraction, HuggingFaceSettings } from './huggingface/index'
 import type { CommonOptions, SourceId } from './internal/options'
 import type { UrlReference, UrlReferenceOf } from './internal/reference'
@@ -28,6 +30,7 @@ export type Extraction =
   | ArxivExtraction
   | GitHubExtraction
   | GitHubWorkItemExtraction
+  | HackerNewsExtraction
   | HuggingFaceExtraction
   | RedditExtraction
   | XExtraction
@@ -49,6 +52,7 @@ export interface ExtractOptions<S extends SourceId = SourceId> extends CommonOpt
   readonly article?: ArticleSettings | undefined
   readonly x?: XSettings | undefined
   readonly reddit?: RedditSettings | undefined
+  readonly hackernews?: HackerNewsSettings | undefined
   readonly huggingface?: HuggingFaceSettings | undefined
   readonly youtube?: YouTubeSettings | undefined
 }
@@ -68,14 +72,29 @@ const matchers: { [S in SourceId]: (url: string) => UrlReferenceOf<S> | undefine
   article: matchArticleUrl,
   arxiv: matchArxivUrl,
   github: matchGitHubUrl,
+  hackernews: matchHackerNewsUrl,
   huggingface: matchHuggingFaceUrl,
   reddit: matchRedditUrl,
   x: matchXUrl,
   youtube: matchYouTubeUrl,
 }
 
+/** URL rules that claim a URL with no usable id, so it fails instead of falling back to the article reader. */
+const claims: { readonly [S in SourceId]?: (url: string) => boolean } = {
+  hackernews: isHackerNewsItemUrl,
+}
+
 /** Dedicated sources first. Article accepts any other http(s) URL. */
-const ROUTE_ORDER: readonly SourceId[] = ['x', 'reddit', 'youtube', 'arxiv', 'github', 'huggingface', 'article']
+const ROUTE_ORDER: readonly SourceId[] = [
+  'x',
+  'reddit',
+  'hackernews',
+  'youtube',
+  'arxiv',
+  'github',
+  'huggingface',
+  'article',
+]
 
 function isSourceId(value: unknown): value is SourceId {
   return typeof value === 'string' && Object.hasOwn(matchers, value)
@@ -114,6 +133,10 @@ export function classify(url: string, options: ClassifyOptions = {}): UrlReferen
     if (reference) {
       return reference
     }
+
+    if (sources.has(source) && claims[source]?.(url)) {
+      return undefined
+    }
   }
 
   return undefined
@@ -135,6 +158,8 @@ const run: { [S in SourceId]: (url: string, options: ExtractOptions) => Promise<
 
     return extractGitHubDocument(url, common(options))
   },
+  hackernews: async (url, options) =>
+    (await import('./hackernews/index')).extractHackerNews(url, { ...common(options), ...options.hackernews }),
   huggingface: async (url, options) =>
     (await import('./huggingface/index')).extractHuggingFace(url, { ...common(options), ...options.huggingface }),
   reddit: async (url, options) =>

@@ -1,0 +1,104 @@
+{
+  "author": "dhouston",
+  "created_at_i": 1175714200,
+  "id": 8863,
+  "points": 104,
+  "text": null,
+  "title": "My YC app: Dropbox - Throw away your USB drive",
+  "type": "story",
+  "url": "http://www.getdropbox.com/u/2/screencast.html",
+  "children": [
+    {
+      "author": "dhouston",
+      "created_at_i": 1175714575,
+      "id": 8865,
+      "points": null,
+      "text": "oh, and a mac port is coming :)",
+      "title": null,
+      "type": "comment",
+      "url": null,
+      "children": []
+    },
+    {
+      "author": "zaidf",
+      "created_at_i": 1175715380,
+      "id": 8869,
+      "points": null,
+      "text": "This has great potential!",
+      "title": null,
+      "type": "comment",
+      "url": null,
+      "children": []
+    },
+    {
+      "author": "Readmore",
+      "created_at_i": 1175715485,
+      "id": 8870,
+      "points": null,
+      "text": "That's hot!",
+      "title": null,
+      "type": "comment",
+      "url": null,
+      "children": []
+    },
+    {
+      "author": "jganetsk",
+      "created_at_i": 1175727738,
+      "id": 8958,
+      "points": null,
+      "text": "How are you going to scale up your storage to meet the demands of the users? Are you doing something clever, like Google Filesystem? This is not an easy problem, if you aren't prepared for it in advance. If 10,000 users sign up tomorrow... you might be very very hosed, as opposed to very very happy.",
+      "title": null,
+      "type": "comment",
+      "url": null,
+      "children": [
+        {
+          "author": "ashu",
+          "created_at_i": 1175730489,
+          "id": 8969,
+          "points": null,
+          "text": "Amazon S3",
+          "title": null,
+          "type": "comment",
+          "url": null,
+          "children": [
+            {
+              "author": "jganetsk",
+              "created_at_i": 1175736633,
+              "id": 9001,
+              "points": null,
+              "text": "Look at the prices for S3:",
+              "title": null,
+              "type": "comment",
+              "url": null,
+              "children": [
+                {
+                  "author": "noisemaker",
+                  "created_at_i": 1175760944,
+                  "id": 9124,
+                  "points": null,
+                  "text": "I think the larger issue is about getting user adoption. It is actually great case to have a situation where users overwhelm your service in a way that it outgrows a system such as this. If he ever gets that large, obviously there will be plenty of people looking to help him figure out how to make the storage portion feasible. ",
+                  "title": null,
+                  "type": "comment",
+                  "url": null,
+                  "children": [
+                    {
+                      "author": "jganetsk",
+                      "created_at_i": 1176014450,
+                      "id": 10343,
+                      "points": null,
+                      "text": "I think user experience can and will be duplicated. I did post a link to an SVN front-end that has a very similar interface. Maybe the competitors are locked-in to some bad design decisions and can't quite recreate the same user experience... but that's a little optimistic.",
+                      "title": null,
+                      "type": "comment",
+                      "url": null,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

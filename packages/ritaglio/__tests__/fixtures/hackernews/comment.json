@@ -1,0 +1,23 @@
+{
+  "author": "norvig",
+  "created_at_i": 1314211127,
+  "id": 2921983,
+  "points": null,
+  "text": "Aw shucks, guys ... you make me blush with your compliments.<p>Tell you what, Ill make a deal: I'll keep writing if you keep reading. K?",
+  "title": null,
+  "type": "comment",
+  "url": null,
+  "children": [
+    {
+      "author": "pchristensen",
+      "created_at_i": 1314213033,
+      "id": 2922097,
+      "points": null,
+      "text": "Deal.  You promise?<p>Since you're here, what do you feel like is a bigger constraint for Google (or the worldwide technical economy) - software engineering discipline or computer science fundamentals?  I understand that you work in research, but for a hugely profitable company, so you have the insight to give a good answer.",
+      "title": null,
+      "type": "comment",
+      "url": null,
+      "children": []
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import {
   type RitaglioErrorCode,
 } from 'ritaglio/errors'
 import { extractGitHub, GITHUB_ERROR_CODES, GitHubError, type GitHubErrorCode } from 'ritaglio/github'
+import { extractHackerNews, HACKERNEWS_ERROR_CODES, HackerNewsError } from 'ritaglio/hackernews'
 import { extractHuggingFace, HUGGINGFACE_ERROR_CODES, HuggingFaceError } from 'ritaglio/huggingface'
 import { extractReddit, REDDIT_ERROR_CODES, RedditError } from 'ritaglio/reddit'
 import { extractX, X_ERROR_CODES, XError, type XErrorCode } from 'ritaglio/x'
@@ -66,6 +67,17 @@ const sources: [string, Source][] = [
       codes: GITHUB_ERROR_CODES,
       contentType: 'application/json',
       extract: async (options) => extractGitHub('https://github.com/jkomyno/ritaglio', options),
+      denied: accessDenied,
+    },
+  ],
+  [
+    'hackernews',
+    {
+      moduleName: 'ritaglio/hackernews',
+      error: HackerNewsError,
+      codes: HACKERNEWS_ERROR_CODES,
+      contentType: 'application/json',
+      extract: async (options) => extractHackerNews('https://news.ycombinator.com/item?id=8863', options),
       denied: accessDenied,
     },
   ],
