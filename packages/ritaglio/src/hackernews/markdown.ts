@@ -8,18 +8,17 @@ import {
 } from '../internal/markdown'
 import { webUrl } from '../internal/url'
 
-type ChildNode = ReturnType<typeof parseDocument>['children'][number]
+import type { Child } from '../internal/html-markdown/dom'
 
-/** Quotes text from a provider before adding Markdown syntax. */
 export function escapeText(text: string): string {
   return escapeMarkdown(text.replaceAll('&', '&amp;')).replaceAll('|', '\\|')
 }
 
-/** Converts HN's small HTML subset. Any other markup is rendered literally. */
+/** Any markup outside HN's small HTML subset is rendered literally. */
 export function renderBody(html: string, base: string, links: Set<string>): string {
   const doc = parseDocument(html, { withStartIndices: true, withEndIndices: true })
 
-  function render(node: ChildNode): string {
+  function render(node: Child): string {
     if (node.type === ElementType.Text) {
       return escapeText(node.data.replace(/\s+/g, ' '))
     }
@@ -67,13 +66,16 @@ export function renderBody(html: string, base: string, links: Set<string>): stri
       : ''
   }
 
-  // Escape block markers in prose while preserving the code and emphasis we just emitted.
-  const lines = doc.children.map(render).join('').trim().split('\n')
+  return escapeBlockMarkers(doc.children.map(render).join('').trim())
+}
+
+/** Escapes line-leading block markers outside fenced code, and drops repeated blank lines there. */
+function escapeBlockMarkers(rendered: string): string {
   const markdown: string[] = []
 
   let fence: string | undefined
 
-  for (const line of lines) {
+  for (const line of rendered.split('\n')) {
     if (fence) {
       markdown.push(line)
 

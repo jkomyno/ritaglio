@@ -1,10 +1,10 @@
 import { formatDestination } from '../internal/markdown'
+import { number, parse, transform } from '../internal/parse'
 import { runExtraction } from '../internal/request'
 import { webUrl } from '../internal/url'
 import { readItem } from './api'
 import { HackerNewsError } from './error'
 import { escapeText, renderBody } from './markdown'
-import { parseMaxComments } from './payload'
 import { hackerNewsPermalink, matchHackerNewsUrl } from './url'
 
 import type { ExtractionEnvelope } from '../internal/extraction'
@@ -19,10 +19,7 @@ export interface HackerNewsSettings {
   readonly maxComments?: number | undefined
 }
 
-export interface ExtractHackerNewsOptions extends CommonOptions, HackerNewsSettings {
-  /** Also accepts the same grouped settings as the router. The top-level setting takes precedence. */
-  readonly hackernews?: HackerNewsSettings | undefined
-}
+export interface ExtractHackerNewsOptions extends CommonOptions, HackerNewsSettings {}
 
 export interface HackerNewsComment {
   id: string
@@ -37,6 +34,7 @@ export interface HackerNewsComment {
 
 export interface HackerNewsExtraction extends ExtractionEnvelope<'hackernews'> {
   id: string
+  /** Jobs and polls are read as stories. */
   kind: 'story' | 'comment'
   author: string | undefined
   /** Algolia omits the score for comments. */
@@ -46,6 +44,33 @@ export interface HackerNewsExtraction extends ExtractionEnvelope<'hackernews'> {
   commentCount: number
   comments: HackerNewsComment[]
   destinationUrl?: string | undefined
+}
+
+const DEFAULT_MAX_COMMENTS = 50
+
+const commentLimit = transform(number, (limit) => (Number.isSafeInteger(limit) && limit >= 0 ? limit : undefined))
+
+function parseMaxComments(input: unknown): number {
+  const setting = parse(commentLimit, input === undefined ? DEFAULT_MAX_COMMENTS : input)
+
+  if (setting.issues) {
+    throw new HackerNewsError('invalidOptions', 'Expected maxComments to be a non-negative safe integer.')
+  }
+
+  return setting.value
+}
+
+function itemKind(type: string): HackerNewsExtraction['kind'] | undefined {
+  switch (type) {
+    case 'story':
+    case 'job':
+    case 'poll':
+      return 'story'
+    case 'comment':
+      return 'comment'
+    default:
+      return undefined
+  }
 }
 
 function isUnavailable(item: ItemPayload): boolean {
@@ -67,6 +92,10 @@ function keepReplies(item: ItemPayload, limit: number): { kept: Set<ItemPayload>
   }
 
   return { kept, count: queue.length }
+}
+
+function byline(author: string | undefined, publishedAt: string, permalink: string): string {
+  return escapeText(author || 'Unknown author') + ' · [' + publishedAt + '](' + formatDestination(permalink) + ')'
 }
 
 function renderReplies(
@@ -107,16 +136,7 @@ function renderReplies(
     const indent = '  '.repeat(depth)
 
     siblings.push(comment)
-    blocks.push(
-      indent +
-        '- ' +
-        escapeText(author || 'Unknown author') +
-        ' · [' +
-        reply.createdAtI +
-        '](' +
-        formatDestination(permalink) +
-        ')',
-    )
+    blocks.push(indent + '- ' + byline(author, reply.createdAtI, permalink))
 
     if (body) {
       blocks.push(
@@ -134,22 +154,24 @@ function renderReplies(
 }
 
 function extraction(item: ItemPayload, limit: number): HackerNewsExtraction {
-  const { id, type, author, points, createdAtI: publishedAt } = item
+  const { id, author, points, createdAtI: publishedAt } = item
+  const kind = itemKind(item.type)
 
-  if ((type !== 'story' && type !== 'comment') || isUnavailable(item)) {
-    throw new HackerNewsError('unavailable', 'Expected an available Hacker News story or comment.')
+  if (!kind) {
+    throw new HackerNewsError('invalidDocument', 'Expected a Hacker News story, job, poll, or comment.')
+  }
+
+  if (isUnavailable(item)) {
+    throw new HackerNewsError('unavailable', 'The Hacker News item is dead or deleted.')
   }
 
   const canonicalUrl = hackerNewsPermalink(id)
   const title =
     item.title?.replace(/\s+/g, ' ').trim() ||
-    (author ? author + ' on Hacker News' : (type === 'story' ? 'Story' : 'Comment') + ' on Hacker News')
-  const destinationUrl = type === 'story' ? webUrl(item.url) : undefined
+    (author ? author + ' on Hacker News' : (kind === 'story' ? 'Story' : 'Comment') + ' on Hacker News')
+  const destinationUrl = kind === 'story' ? webUrl(item.url) : undefined
   const links = new Set<string>()
-  const blocks = [
-    '# ' + escapeText(title),
-    escapeText(author || 'Unknown author') + ' · [' + publishedAt + '](' + formatDestination(canonicalUrl) + ')',
-  ]
+  const blocks = ['# ' + escapeText(title), byline(author, publishedAt, canonicalUrl)]
 
   if (destinationUrl) {
     links.add(destinationUrl)
@@ -180,7 +202,7 @@ function extraction(item: ItemPayload, limit: number): HackerNewsExtraction {
     links: [...links],
     images: [],
     id,
-    kind: type,
+    kind,
     author,
     points,
     publishedAt,
@@ -201,7 +223,7 @@ export async function extractHackerNews(
     throw new HackerNewsError('invalidUrl', 'Expected a Hacker News item URL with a numeric id.')
   }
 
-  const limit = parseMaxComments(options.maxComments ?? options.hackernews?.maxComments)
+  const limit = parseMaxComments(options.maxComments)
 
   return runExtraction({ name: 'Hacker News via Algolia', error: HackerNewsError }, options, async (session) => {
     const item = await readItem(session, id)

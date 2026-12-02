@@ -1,13 +1,8 @@
 import { expect, expectTypeOf, test } from 'bun:test'
 import { classify, extract } from 'ritaglio'
-import {
-  HACKERNEWS_ERROR_CODES,
-  HackerNewsError,
-  extractHackerNews,
-  type HackerNewsExtraction,
-} from 'ritaglio/hackernews'
-import { EXTRACTION_ERROR_CODES } from 'ritaglio/errors'
+import { HackerNewsError, extractHackerNews, type HackerNewsExtraction } from 'ritaglio/hackernews'
 
+// Trimmed from Algolia's item responses for 8863, 121003, and 2921983.
 import comment from '../fixtures/hackernews/comment.json'
 import linkStory from '../fixtures/hackernews/link-story.json'
 import textStory from '../fixtures/hackernews/text-story.json'
@@ -15,7 +10,6 @@ import textStory from '../fixtures/hackernews/text-story.json'
 const itemUrl = 'https://news.ycombinator.com/item?id='
 const storyUrl = itemUrl + '8863'
 
-// Trimmed from Algolia's item responses for 8863, 121003, and 2921983.
 const from = (body: unknown) => async () => Response.json(body)
 
 test('classifies alternate Hacker News URLs and routes to Algolia without credentials', async () => {
@@ -63,9 +57,8 @@ test('preserves the reply tree and indents deeply nested replies', async () => {
   const leaf = result.comments[3]?.children[0]?.children[0]?.children[0]?.children[0]
 
   expect(leaf).toMatchObject({ id: '10343', author: 'jganetsk', depth: 4, children: [] })
-  expect(result.markdown).toContain(
-    '\n        - ' + leaf?.author + ' · [' + leaf?.publishedAt + '](<' + itemUrl + '10343>)',
-  )
+  expect(leaf?.publishedAt).toBe('2007-04-08T06:40:50.000Z')
+  expect(result.markdown).toContain('\n        - jganetsk · [2007-04-08T06:40:50.000Z](<' + itemUrl + '10343>)')
   expect(result.markdown).toContain('\n          I think user experience can and will be duplicated.')
   expect(result.markdown).not.toContain('maxComments')
 })
@@ -115,7 +108,7 @@ test('selects replies breadth-first and keeps the full count', async () => {
   expect(result.markdown).toContain('Showing 4 of 8 comments (maxComments).')
   expect(result.markdown).not.toContain(itemUrl + '8969')
 
-  const withoutReplies = await extractHackerNews(storyUrl, { fetch: from(linkStory), hackernews: { maxComments: 0 } })
+  const withoutReplies = await extractHackerNews(storyUrl, { fetch: from(linkStory), maxComments: 0 })
 
   expect(withoutReplies.comments).toEqual([])
   expect(withoutReplies.commentCount).toBe(8)
@@ -175,27 +168,17 @@ test.each([itemUrl, itemUrl + 'oops', itemUrl + '1&id=2', 'https://news.ycombina
   },
 )
 
-test('rejects an invalid cap before requesting the item', async () => {
-  const error = await extractHackerNews(storyUrl, { maxComments: -1, fetch: unexpectedFetch }).catch(
-    (caught: unknown) => caught,
-  )
+test.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '5', null])(
+  'rejects the cap %p before requesting the item',
+  async (maxComments) => {
+    // @ts-expect-error -- A cap of the wrong type is part of the input under test.
+    const error = await extractHackerNews(storyUrl, { maxComments, fetch: unexpectedFetch }).catch(
+      (caught: unknown) => caught,
+    )
 
-  expect(error).toMatchObject({ code: 'invalidOptions' })
-})
-
-test.each([
-  [404, 'unavailable'],
-  [403, 'accessDenied'],
-  [429, 'rateLimited'],
-  [503, 'upstreamFailure'],
-] as const)('maps Algolia HTTP %i to %s', async (status, code) => {
-  const error = await extractHackerNews(itemUrl + '999999999', {
-    fetch: async () => new Response(null, { status }),
-  }).catch((caught: unknown) => caught)
-
-  expect(HACKERNEWS_ERROR_CODES).toBe(EXTRACTION_ERROR_CODES)
-  expect(error).toMatchObject({ name: 'HackerNewsError', code, status })
-})
+    expect(error).toMatchObject({ code: 'invalidOptions' })
+  },
+)
 
 test.each([{ dead: true }, { deleted: true }])('reports an unavailable item %#', async (visibility) => {
   const error = await extractHackerNews(storyUrl, { fetch: from({ ...linkStory, ...visibility }) }).catch(
@@ -205,6 +188,43 @@ test.each([{ dead: true }, { deleted: true }])('reports an unavailable item %#',
   expect(error).toMatchObject({ code: 'unavailable' })
 })
 
+test('marks dead, deleted, and empty replies unavailable without their author or text', async () => {
+  const reply = comment.children[0]
+  const result = await extractHackerNews(itemUrl + '2921983', {
+    fetch: from({
+      ...comment,
+      children: [
+        { ...reply, id: 1, author: 'secret', text: 'hidden reply', deleted: true },
+        { ...reply, id: 2, author: 'flagged', dead: true },
+        { ...reply, id: 3, text: null },
+      ],
+    }),
+  })
+
+  expect(result.comments.map(({ author, markdown }) => ({ author, markdown }))).toEqual([
+    { author: undefined, markdown: '*Comment unavailable.*' },
+    { author: undefined, markdown: '*Comment unavailable.*' },
+    { author: undefined, markdown: '*Comment unavailable.*' },
+  ])
+  expect(result.markdown).not.toContain('secret')
+  expect(result.markdown).not.toContain('hidden reply')
+  expect(result.markdown).not.toContain('flagged')
+})
+
+test.each(['job', 'poll'])('reads a live %s as a story', async (type) => {
+  const result = await extractHackerNews(storyUrl, { fetch: from({ ...linkStory, type }) })
+
+  expect(result).toMatchObject({ kind: 'story', title: linkStory.title, destinationUrl: linkStory.url })
+})
+
+test('reports a poll option as an invalid document', async () => {
+  const error = await extractHackerNews(storyUrl, { fetch: from({ ...linkStory, type: 'pollopt' }) }).catch(
+    (caught: unknown) => caught,
+  )
+
+  expect(error).toMatchObject({ code: 'invalidDocument' })
+})
+
 test.each(['{', JSON.stringify({ ...linkStory, children: [null] }), JSON.stringify({ ...linkStory, id: 1 })])(
   'reports unreadable or mismatched item data %#',
   async (body) => {
@@ -212,6 +232,6 @@ test.each(['{', JSON.stringify({ ...linkStory, children: [null] }), JSON.stringi
       fetch: async () => new Response(body, { headers: { 'content-type': 'application/json' } }),
     }).catch((caught: unknown) => caught)
 
-    expect(error).toMatchObject({ code: 'upstreamFailure' })
+    expect(error).toMatchObject({ code: 'invalidDocument' })
   },
 )

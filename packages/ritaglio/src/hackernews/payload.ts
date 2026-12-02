@@ -5,13 +5,11 @@ import {
   nullable,
   number,
   object,
-  parse,
   string,
   transform,
   unixSecondsToIso,
   withDefault,
 } from '../internal/parse'
-import { HackerNewsError } from './error'
 
 import type { Schema } from '../internal/parse'
 
@@ -43,16 +41,3 @@ export const itemPayload: Schema<ItemPayload> = object({
   dead: withDefault(boolean, false),
   children: array(lazy(() => itemPayload)),
 })
-
-const commentLimit = transform(number, (limit) => (Number.isSafeInteger(limit) && limit >= 0 ? limit : undefined))
-const defaultCommentLimit = withDefault(commentLimit, 50)
-
-export function parseMaxComments(input: unknown): number {
-  const setting = parse(input === undefined ? defaultCommentLimit : commentLimit, input)
-
-  if (setting.issues) {
-    throw new HackerNewsError('invalidOptions', 'Expected maxComments to be a non-negative safe integer.')
-  }
-
-  return setting.value
-}

@@ -79,6 +79,11 @@ const matchers: { [S in SourceId]: (url: string) => UrlReferenceOf<S> | undefine
   youtube: matchYouTubeUrl,
 }
 
+/** URL rules that claim a URL with no usable id, so it fails instead of falling back to the article reader. */
+const claims: { readonly [S in SourceId]?: (url: string) => boolean } = {
+  hackernews: isHackerNewsItemUrl,
+}
+
 /** Dedicated sources first. Article accepts any other http(s) URL. */
 const ROUTE_ORDER: readonly SourceId[] = [
   'x',
@@ -129,8 +134,7 @@ export function classify(url: string, options: ClassifyOptions = {}): UrlReferen
       return reference
     }
 
-    // An HN item permalink with no usable id must fail before the article fallback can fetch it.
-    if (source === 'hackernews' && sources.has(source) && isHackerNewsItemUrl(url)) {
+    if (sources.has(source) && claims[source]?.(url)) {
       return undefined
     }
   }
