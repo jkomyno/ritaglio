@@ -1,5 +1,11 @@
 # ritaglio
 
+## 0.3.0
+
+### Minor Changes
+
+- 0bd1c08: Add Hacker News story and comment extraction through `ritaglio` and `ritaglio/hackernews`, with nested replies, a configurable comment limit, and canonical citations. Hacker News item permalinks now route to `hackernews` instead of `article`, and an item URL without a numeric ID throws `invalidUrl`. Pass `sources: ['article']` to keep reading them as articles.
+
 ## 0.2.0
 
 ### Minor Changes
