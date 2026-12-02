@@ -1,6 +1,6 @@
 # Ritaglio
 
-Ritaglio is a TypeScript library that turns public URLs into Markdown and typed metadata. Pass a web article, X or Reddit post, YouTube video, arXiv paper, GitHub repository, issue or pull request, or Hugging Face card. The result includes a URL you can cite.
+Ritaglio is a TypeScript library that turns public URLs into Markdown and typed metadata. Pass a web article, X or Reddit post, Hacker News thread, YouTube video, arXiv paper, GitHub repository, issue or pull request, or Hugging Face card. The result includes a URL you can cite.
 
 ```sh
 npm install ritaglio
@@ -47,7 +47,7 @@ Run the following checks from the repository root before you push.
 | `bun run check:exports` | The packed exports with `attw`.                                                     |
 | `bun run test:node`     | The build on Node.js. Run it after `bun run build`.                                 |
 
-`bun run test:live` makes network requests to FxEmbed, YouTube, arXiv, GitHub, Hugging Face, Arctic Shift, and article publishers. The Reddit checks also call Reddit's API when you set `REDDIT_ACCESS_TOKEN`.
+`bun run test:live` makes network requests to FxEmbed, YouTube, arXiv, GitHub, Hugging Face, Arctic Shift, Hacker News via Algolia, and article publishers. The Reddit checks also call Reddit's API when you set `REDDIT_ACCESS_TOKEN`.
 
 To read a post with the Node.js build, run these commands.
 
