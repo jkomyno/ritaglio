@@ -5,6 +5,7 @@ import * as arxiv from 'ritaglio/arxiv'
 import * as discovery from 'ritaglio/discovery'
 import { EXTRACTION_ERROR_CODES } from 'ritaglio/errors'
 import * as github from 'ritaglio/github'
+import * as hackernews from 'ritaglio/hackernews'
 import * as huggingface from 'ritaglio/huggingface'
 import * as reddit from 'ritaglio/reddit'
 import * as x from 'ritaglio/x'
@@ -18,6 +19,7 @@ const modules: Record<string, Record<string, unknown>> = {
   'ritaglio/arxiv': arxiv,
   'ritaglio/discovery': discovery,
   'ritaglio/github': github,
+  'ritaglio/hackernews': hackernews,
   'ritaglio/huggingface': huggingface,
   'ritaglio/reddit': reddit,
   'ritaglio/x': x,

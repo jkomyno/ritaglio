@@ -70,6 +70,11 @@ export function literal<const Expected extends string | number | boolean>(expect
   )
 }
 
+/** Defers looking up a schema so an item can contain more items of its own type. */
+export function lazy<Parsed>(get: () => Schema<Parsed>): Schema<Parsed> {
+  return schema((value) => parse(get(), value))
+}
+
 /** An array whose every item parses with `item`. A failing item fails the array. */
 export function array<Parsed>(item: Schema<Parsed>): Schema<Parsed[]> {
   return schema((value) => {

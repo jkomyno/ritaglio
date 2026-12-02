@@ -1,6 +1,6 @@
 # Ritaglio
 
-Ritaglio turns public URLs into Markdown and typed metadata on the server. It reads web articles, X threads, Reddit posts, YouTube transcripts, arXiv papers, GitHub repositories, issues and pull requests, and Hugging Face model and dataset cards.
+Ritaglio turns public URLs into Markdown and typed metadata on the server. It reads web articles, X threads, Reddit posts, Hacker News threads, YouTube transcripts, arXiv papers, GitHub repositories, issues and pull requests, and Hugging Face model and dataset cards.
 
 - [Quick start](#quick-start)
 - [Read the result](#read-the-result)
@@ -10,7 +10,7 @@ Ritaglio turns public URLs into Markdown and typed metadata on the server. It re
 - [Handle errors](#handle-errors)
 - [Call Ritaglio from an agent tool](#call-ritaglio-from-an-agent-tool)
 - [Guard untrusted URLs](#guard-untrusted-urls)
-- [Sources](#sources): [articles](#web-articles), [X](#x-posts-articles-and-threads), [Reddit](#reddit-posts), [YouTube](#youtube-videos), [arXiv](#arxiv-papers), [GitHub](#github-repositories), [Hugging Face](#hugging-face-models-and-datasets)
+- [Sources](#sources): [articles](#web-articles), [X](#x-posts-articles-and-threads), [Reddit](#reddit-posts), [Hacker News](#hacker-news-items), [YouTube](#youtube-videos), [arXiv](#arxiv-papers), [GitHub](#github-repositories), [Hugging Face](#hugging-face-models-and-datasets)
 - [Discover literature and links](#discover-literature-and-links)
 - [Network rules](#network-rules)
 - [Agent skill](#agent-skill)
@@ -40,15 +40,15 @@ Ritaglio ships ESM only and runs on Node.js 24.11 or later and on Bun. Its one r
 
 Every result has eight shared fields.
 
-| Field          | Type       | Value                                                                                                                              |
-| -------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `source`       | `SourceId` | `'article'`, `'arxiv'`, `'github'`, `'huggingface'`, `'reddit'`, `'x'`, or `'youtube'`. Check it to read the fields of one source. |
-| `canonicalUrl` | `string`   | The document's public page, not pinned to a version or commit.                                                                     |
-| `citationUrl`  | `string`   | The URL to cite. It is pinned to a version or commit when the provider offers one.                                                 |
-| `title`        | `string`   | Never empty.                                                                                                                       |
-| `markdown`     | `string`   | The readable document. See [Markdown safety](#markdown-safety).                                                                    |
-| `links`        | `string[]` | Unique HTTP and HTTPS links from the content, in order of first appearance. Image URLs are in `images`.                            |
-| `images`       | `string[]` | Unique http(s) image URLs embedded in `markdown`, in order of first appearance.                                                    |
+| Field          | Type       | Value                                                                                                                                              |
+| -------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`       | `SourceId` | `'article'`, `'arxiv'`, `'github'`, `'hackernews'`, `'huggingface'`, `'reddit'`, `'x'`, or `'youtube'`. Check it to read the fields of one source. |
+| `canonicalUrl` | `string`   | The document's public page, not pinned to a version or commit.                                                                                     |
+| `citationUrl`  | `string`   | The URL to cite. It is pinned to a version or commit when the provider offers one.                                                                 |
+| `title`        | `string`   | Never empty.                                                                                                                                       |
+| `markdown`     | `string`   | The readable document. See [Markdown safety](#markdown-safety).                                                                                    |
+| `links`        | `string[]` | Unique HTTP and HTTPS links from the content, in order of first appearance. Image URLs are in `images`.                                            |
+| `images`       | `string[]` | Unique http(s) image URLs embedded in `markdown`, in order of first appearance.                                                                    |
 
 Source-specific fields are also at the top level. Check `source` to narrow the `Extraction` type.
 
@@ -126,13 +126,14 @@ Ritaglio selects the first source that accepts the URL.
 | ----- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | 1     | `x`           | `https://` on `x.com` or `twitter.com` (with or without `www.`): `/{handle}/status/{id}`, `/i/status/{id}`, or `/{handle}/article/{id}`                                                               | `x:{id}`                                                                                           |
 | 2     | `reddit`      | `https://` on `reddit.com` (`www.`, `old.`, `new.`, `np.`): `/r/{subreddit}/comments/{id}[/{slug}]` or `/comments/{id}`. Also `https://redd.it/{id}`                                                  | `reddit:{id}`, lowercased                                                                          |
-| 3     | `youtube`     | `https://` on `youtube.com` (`www.`, `m.`, `music.`): `/watch?v={id}`, `/shorts/{id}`, `/live/{id}`, or `/embed/{id}`. Also `https://youtu.be/{id}` and `https://www.youtube-nocookie.com/embed/{id}` | `youtube:{id}`                                                                                     |
-| 4     | `arxiv`       | `https://` on `arxiv.org` (with or without `www.`): `/abs/{id}`, `/html/{id}`, or `/pdf/{id}`, with an optional `v{n}` and, for PDF, `.pdf`                                                           | `arxiv:{id}` or `arxiv:{id}v{n}`                                                                   |
-| 5     | `github`      | `https://` on `github.com` (with or without `www.`): a repository root, `/{owner}/{name}/issues/{number}`, or `/{owner}/{name}/pull/{number}`.                                                        | `github:{owner}/{name}` in lowercase, plus the issue or PR path and any supported comment fragment |
-| 6     | `huggingface` | `https://huggingface.co/{id}` for a model, `https://huggingface.co/datasets/{id}` for a dataset. `{id}` is `{owner}/{name}` or `{name}`                                                               | `huggingface:{model or dataset}:{id}`                                                              |
-| 7     | `article`     | Any other `http://` or `https://` URL without a user name or password                                                                                                                                 | `article:` and the URL without its fragment                                                        |
+| 3     | `hackernews`  | `http://` or `https://` on `news.ycombinator.com` (with or without `www.`) at `/item?id={id}`, with an optional fragment.                                                                             | `hackernews:{id}`                                                                                  |
+| 4     | `youtube`     | `https://` on `youtube.com` (`www.`, `m.`, `music.`): `/watch?v={id}`, `/shorts/{id}`, `/live/{id}`, or `/embed/{id}`. Also `https://youtu.be/{id}` and `https://www.youtube-nocookie.com/embed/{id}` | `youtube:{id}`                                                                                     |
+| 5     | `arxiv`       | `https://` on `arxiv.org` (with or without `www.`): `/abs/{id}`, `/html/{id}`, or `/pdf/{id}`, with an optional `v{n}` and, for PDF, `.pdf`                                                           | `arxiv:{id}` or `arxiv:{id}v{n}`                                                                   |
+| 6     | `github`      | `https://` on `github.com` (with or without `www.`): a repository root, `/{owner}/{name}/issues/{number}`, or `/{owner}/{name}/pull/{number}`.                                                        | `github:{owner}/{name}` in lowercase, plus the issue or PR path and any supported comment fragment |
+| 7     | `huggingface` | `https://huggingface.co/{id}` for a model, `https://huggingface.co/datasets/{id}` for a dataset. `{id}` is `{owner}/{name}` or `{name}`                                                               | `huggingface:{model or dataset}:{id}`                                                              |
+| 8     | `article`     | Any other `http://` or `https://` URL without a user name or password                                                                                                                                 | `article:` and the URL without its fragment                                                        |
 
-The dedicated sources require HTTPS. The article reader also handles unmatched paths such as Hugging Face Spaces and YouTube channels.
+Hacker News accepts HTTP and HTTPS item permalinks. Other dedicated sources require HTTPS. The article reader also handles unmatched paths such as Hugging Face Spaces and YouTube channels.
 
 Pass `sources` to limit which sources can run. If none accepts the URL, `classify` returns `undefined` and `extract` throws `invalidUrl`. TypeScript narrows the result to the sources you list.
 
@@ -164,6 +165,7 @@ declare function classify(url: string, options?: ClassifyOptions): UrlReference 
 | `article`     | `{ feed, preferMarkdown }`         | `{ feed: 'auto', preferMarkdown: false }` | Settings for web articles. See [Web articles](#web-articles).                                                                                    |
 | `x`           | `{ mode }`                         | `{ mode: 'thread' }`                      | Settings for X. See [X](#x-posts-articles-and-threads).                                                                                          |
 | `reddit`      | `{ provider }`                     | from `env`                                | Settings for Reddit. See [Reddit](#reddit-posts).                                                                                                |
+| `hackernews`  | `{ maxComments }`                  | `{ maxComments: 50 }`                     | Settings for Hacker News. See [Hacker News](#hacker-news-items).                                                                                 |
 | `huggingface` | `{ revision }`                     | the default branch                        | Settings for Hugging Face. See [Hugging Face](#hugging-face-models-and-datasets).                                                                |
 | `youtube`     | `{ timestamps, publishedAt }`      | `{ timestamps: true, publishedAt: true }` | Settings for YouTube. See [YouTube](#youtube-videos).                                                                                            |
 
@@ -218,19 +220,19 @@ A Ritaglio error has these fields:
 
 `error.toJSON()` returns `{ name, moduleName, code, message, status?, retryAfterMs? }`, so `JSON.stringify(error)` keeps the message. The agent tool below returns it to the model.
 
-| Code                 | Thrown by                          | Meaning                                                                                                                        | What to do                                                                                 |
-| -------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `invalidUrl`         | router and sources                 | No allowed source accepts the URL. Ritaglio throws before making a request.                                                    | Report the URL as unsupported or widen `sources`.                                          |
-| `invalidOptions`     | router and sources                 | Invalid options, such as `timeoutMs`, `sources`, or an empty Hugging Face `revision`. Ritaglio throws before making a request. | Fix the call before retrying.                                                              |
-| `unavailable`        | every source                       | The document does not exist, was removed, or is not public.                                                                    | Do not retry. Report it.                                                                   |
-| `accessDenied`       | every source                       | The provider refused the request (HTTP 401 or 403).                                                                            | Pass a token in `env` for GitHub, Hugging Face, or Reddit. Otherwise report it.            |
-| `rateLimited`        | every source                       | The provider asked the caller to slow down (HTTP 429, or a GitHub 403 with rate-limit headers).                                | Wait `retryAfterMs` when set, otherwise back off, then retry. For GitHub, pass `GH_TOKEN`. |
-| `timeout`            | every source                       | The extraction exceeded `timeoutMs`.                                                                                           | Retry once, or raise `timeoutMs`.                                                          |
-| `responseTooLarge`   | every source                       | A response exceeded the source's size limit. See [Network rules](#network-rules).                                              | Do not retry. The limits are fixed.                                                        |
-| `invalidDocument`    | every source and `ritaglio/schema` | The response could not be read as the expected document, or the extracted document failed the caller's schema.                 | For a schema error, inspect `issues`.                                                      |
-| `upstreamFailure`    | every source                       | Any other HTTP failure, an unexpected redirect, a network error, or an error thrown by your `fetch`.                           | Retry later with backoff. Read `status` and `cause`.                                       |
-| `emptyRepository`    | `ritaglio/github`                  | The repository exists but has no commits.                                                                                      | Do not retry. Report it.                                                                   |
-| `unsupportedContent` | `ritaglio/x`                       | The root post has no text, media, or article content that Ritaglio can render.                                                 | Do not retry. Report it.                                                                   |
+| Code                 | Thrown by                                            | Meaning                                                                                                                                       | What to do                                                                                 |
+| -------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `invalidUrl`         | router and sources                                   | No allowed source accepts the URL. Ritaglio throws before making a request.                                                                   | Report the URL as unsupported or widen `sources`.                                          |
+| `invalidOptions`     | router and sources                                   | Invalid options, such as `timeoutMs`, `sources`, `maxComments`, or an empty Hugging Face `revision`. Ritaglio throws before making a request. | Fix the call before retrying.                                                              |
+| `unavailable`        | every source                                         | The document does not exist, was removed, or is not public.                                                                                   | Do not retry. Report it.                                                                   |
+| `accessDenied`       | every source                                         | The provider refused the request (HTTP 401 or 403).                                                                                           | Pass a token in `env` for GitHub, Hugging Face, or Reddit. Otherwise report it.            |
+| `rateLimited`        | every source                                         | The provider asked the caller to slow down (HTTP 429, or a GitHub 403 with rate-limit headers).                                               | Wait `retryAfterMs` when set, otherwise back off, then retry. For GitHub, pass `GH_TOKEN`. |
+| `timeout`            | every source                                         | The extraction exceeded `timeoutMs`.                                                                                                          | Retry once, or raise `timeoutMs`.                                                          |
+| `responseTooLarge`   | every source                                         | A response exceeded the source's size limit. See [Network rules](#network-rules).                                                             | Do not retry. The limits are fixed.                                                        |
+| `invalidDocument`    | `ritaglio/schema` and sources other than Hacker News | The response could not be read as the expected document, or `ritaglio/schema` could not parse the extraction.                                 | For a schema error, inspect `issues`.                                                      |
+| `upstreamFailure`    | every source                                         | Any other HTTP failure, an unexpected redirect, a network error, an error thrown by your `fetch`, or a malformed Hacker News response.        | Retry later with backoff. Read `status` and `cause`.                                       |
+| `emptyRepository`    | `ritaglio/github`                                    | The repository exists but has no commits.                                                                                                     | Do not retry. Report it.                                                                   |
+| `unsupportedContent` | `ritaglio/x`                                         | The root post has no text, media, or article content that Ritaglio can render.                                                                | Do not retry. Report it.                                                                   |
 
 `isRitaglioError(error, 'ritaglio/github')` narrows `error.code` to GitHub's codes. You can also check `moduleName` after calling `isRitaglioError(error)`. The guard recognizes errors from duplicate copies of Ritaglio.
 
@@ -338,6 +340,7 @@ Import a source subpath to call that source directly and get its result type. Th
 | `ritaglio/article`     | `extractArticle`                               | `ArticleExtraction`                            | `ArticleError`     | `ARTICLE_ERROR_CODES`     |
 | `ritaglio/x`           | `extractX`                                     | `XExtraction`                                  | `XError`           | `X_ERROR_CODES`           |
 | `ritaglio/reddit`      | `extractReddit`                                | `RedditExtraction`                             | `RedditError`      | `REDDIT_ERROR_CODES`      |
+| `ritaglio/hackernews`  | `extractHackerNews`                            | `HackerNewsExtraction`                         | `HackerNewsError`  | `HACKERNEWS_ERROR_CODES`  |
 | `ritaglio/youtube`     | `extractYouTube`                               | `YouTubeExtraction`                            | `YouTubeError`     | `YOUTUBE_ERROR_CODES`     |
 | `ritaglio/arxiv`       | `extractArxiv`                                 | `ArxivExtraction`                              | `ArxivError`       | `ARXIV_ERROR_CODES`       |
 | `ritaglio/github`      | `extractGitHub`, `extractGitHubWorkItem`       | `GitHubExtraction`, `GitHubWorkItemExtraction` | `GitHubError`      | `GITHUB_ERROR_CODES`      |
@@ -346,7 +349,7 @@ Import a source subpath to call that source directly and get its result type. Th
 | `ritaglio/schema`      | `parseExtraction`                              | Schema output                                  | `SchemaError`      | `SCHEMA_ERROR_CODES`      |
 | `ritaglio/errors`      | `isRitaglioError`                              |                                                | `RitaglioError`    | `ERROR_CODES`             |
 
-A source function takes the URL and its options: `timeoutMs`, `signal`, `fetch`, and `env`, plus that source's settings at the top level instead of under its name. It throws `invalidUrl` before any request when the URL is not its kind.
+A source function takes the URL and its options: `timeoutMs`, `signal`, `fetch`, and `env`, plus that source's settings at the top level. It throws `invalidUrl` before any request when the URL is not its kind.
 
 ```ts
 import { isRitaglioError } from 'ritaglio/errors'
@@ -508,6 +511,35 @@ Set `provider` to choose a service. By default Ritaglio uses Reddit's API when y
 | `provider: 'reddit'`      | Reddit's API. Without a token, Reddit's public JSON endpoint.       |
 
 Archive snapshots can lag edits and removals. Removed and deleted posts throw `unavailable`, and so does an archived post that Arctic Shift marks as deleted later. [Arctic Shift ID lookup](https://github.com/ArthurHeitmann/arctic_shift/blob/master/api/README.md#id-lookup) · [Reddit Data API guide](https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki)
+
+### Hacker News items
+
+```ts
+import { extractHackerNews } from 'ritaglio/hackernews'
+
+const item = await extractHackerNews('https://news.ycombinator.com/item?id=8863', { maxComments: 20 })
+
+console.log(item.title, item.commentCount, item.markdown)
+```
+
+Pass an HTTP or HTTPS `news.ycombinator.com/item?id={id}` permalink with a decimal ID. The `www.` prefix and fragments are accepted. A missing or non-numeric ID throws `invalidUrl` before any request. Both `canonicalUrl` and `citationUrl` use the HTTPS item permalink without the fragment.
+
+| Field            | Type                   | Value                                                                                                                             |
+| ---------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `id`             | `string`               | The decimal item ID.                                                                                                              |
+| `kind`           | `'story' \| 'comment'` | The kind of item at the supplied permalink.                                                                                       |
+| `author`         | `string \| undefined`  | The Hacker News username when available.                                                                                          |
+| `points`         | `number \| undefined`  | The item's score when Algolia supplies it.                                                                                        |
+| `publishedAt`    | `string`               | An ISO 8601 UTC timestamp.                                                                                                        |
+| `destinationUrl` | `string \| undefined`  | The outbound HTTP or HTTPS URL when the story links to a page.                                                                    |
+| `commentCount`   | `number`               | All replies in the provider's tree, before trimming.                                                                              |
+| `comments`       | `HackerNewsComment[]`  | Each reply has `id`, `author`, `publishedAt`, `depth`, body `markdown`, and nested `children`. Top-level replies have depth zero. |
+
+Ritaglio keeps up to 50 replies by default. Use a non-negative safe integer for `maxComments`. Set it to zero to omit replies while keeping their count. With the router, pass `{ hackernews: { maxComments } }`. The direct extractor accepts either form and gives the top-level setting precedence. Replies are selected breadth-first in the provider's order at each level and rendered under their parents. When the limit trims the discussion, `markdown` says how many replies were kept.
+
+`markdown` includes the item body and the retained replies, with each reply indented and its timestamp linked to its permalink. Paragraphs, emphasis, code, and safe links are converted from HTML. Other markup is escaped as text, so `images` is empty. A comment title falls back to the author's name and Hacker News.
+
+Reading the item uses Algolia's public API without credentials. A missing, deleted, or dead item throws `unavailable`. A malformed response or HTTP 5xx throws `upstreamFailure`. HTTP 403 and 429 throw `accessDenied` and `rateLimited`. [Hacker News Search API](https://hn.algolia.com/api)
 
 ### YouTube videos
 
@@ -820,7 +852,7 @@ All sources share the following request rules.
 - Requests send `User-Agent: ritaglio (+https://github.com/jkomyno/ritaglio)` and `credentials: 'omit'`.
 - Ritaglio follows up to five redirects in its own loop, through your `fetch`. Articles follow redirects to any origin. Every other source stays on the provider's origin, so a token never leaves it. A sixth redirect, a non-http(s) destination, or a destination with a user name or password throws `upstreamFailure`.
 - Every request is a `GET`, except YouTube's player request, a `POST` with a JSON body. Your `fetch` receives the method and the body in `init`.
-- Size limits per downloaded document: 2 MiB for X and Reddit, 4 MiB for YouTube's player response, 8 MiB for articles and GitHub, 12 MiB for Hugging Face, and 16 MiB for arXiv and YouTube captions. An oversized `Content-Length` fails before the body is read.
+- Size limits per downloaded document: 2 MiB for X and Reddit, 4 MiB for Hacker News and YouTube's player response, 8 MiB for articles and GitHub, 12 MiB for Hugging Face, and 16 MiB for arXiv and YouTube captions. An oversized `Content-Length` fails before the body is read.
 - When an extraction settles, Ritaglio aborts its requests still in flight, and the deadline applies even to a `fetch` that ignores `init.signal`.
 - Ritaglio returns media URLs. It does not download images or videos.
 

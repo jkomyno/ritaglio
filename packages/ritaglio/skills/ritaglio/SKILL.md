@@ -1,6 +1,6 @@
 ---
 name: ritaglio
-description: Extract Markdown, citation URLs, and typed metadata with the ritaglio npm package. Read articles, X and Reddit posts, YouTube transcripts, arXiv papers, GitHub repositories, issues, and pull requests, and Hugging Face cards. Use for choosing an extractor, handling a RitaglioError, or passing a result to a caller-supplied schema.
+description: Extract Markdown, citation URLs, and typed metadata with the ritaglio npm package. Read articles, X and Reddit posts, Hacker News threads, YouTube transcripts, arXiv papers, GitHub repositories, issues, and pull requests, and Hugging Face cards. Use for choosing an extractor, handling a RitaglioError, or passing a result to a caller-supplied schema.
 ---
 
 # Extracting a URL with Ritaglio
@@ -20,7 +20,7 @@ console.log(doc.markdown)
 
 Every result has these fields:
 
-- `source`: `'article'`, `'arxiv'`, `'github'`, `'huggingface'`, `'reddit'`, `'x'`, or `'youtube'`. Check it before reading the fields of one source.
+- `source`: `'article'`, `'arxiv'`, `'github'`, `'hackernews'`, `'huggingface'`, `'reddit'`, `'x'`, or `'youtube'`. Check it before reading the fields of one source.
 - `canonicalUrl`: the public page. `citationUrl`: the URL to cite, pinned to a version or commit when the provider has one.
 - `title`: never empty.
 - `markdown`: the readable text.
@@ -28,7 +28,7 @@ Every result has these fields:
 
 The linked source references list additional fields.
 
-`classify(url)` returns the source and its cache key without making a request. Ritaglio checks X, Reddit, YouTube, arXiv, GitHub, and Hugging Face in that order. Other HTTP and HTTPS URLs go to the article reader.
+`classify(url)` returns the source and its cache key without making a request. Ritaglio checks X, Reddit, Hacker News, YouTube, arXiv, GitHub, and Hugging Face in that order. Other HTTP and HTTPS URLs go to the article reader.
 
 ## Pick the import
 
@@ -38,6 +38,7 @@ The linked source references list additional fields.
 | `ritaglio/article`     | `extractArticle`                         | Public article and documentation page URLs                  | [article.md](references/article.md)                                                                        |
 | `ritaglio/x`           | `extractX`                               | An `x.com` or `twitter.com` post URL                        | [x.md](references/x.md)                                                                                    |
 | `ritaglio/reddit`      | `extractReddit`                          | A Reddit permalink or `redd.it` link                        | [reddit.md](references/reddit.md)                                                                          |
+| `ritaglio/hackernews`  | `extractHackerNews`                      | A Hacker News story or comment permalink                    | [hackernews.md](references/hackernews.md)                                                                  |
 | `ritaglio/youtube`     | `extractYouTube`                         | A YouTube video, Short, or `youtu.be` link                  | [youtube.md](references/youtube.md)                                                                        |
 | `ritaglio/arxiv`       | `extractArxiv`                           | An arXiv abstract, HTML, or PDF URL                         | [arxiv.md](references/arxiv.md)                                                                            |
 | `ritaglio/github`      | `extractGitHub`, `extractGitHubWorkItem` | A public GitHub repository, issue, PR, or comment permalink | [github.md](references/github.md)                                                                          |
@@ -55,7 +56,7 @@ Import a source subpath to call it directly. Pass its settings at the top level 
 - `fetch`: `(url, init) => Promise<Response>`. It makes every request, including each redirect hop. Pass `init` on unchanged. Use it for a proxy, a cache, a `User-Agent`, a URL guard, or test fixtures.
 - `env`: credentials by name. Ritaglio never reads `process.env` itself. It reads `GH_TOKEN`, then `GITHUB_TOKEN`, for GitHub, `HF_TOKEN` for Hugging Face, and `REDDIT_ACCESS_TOKEN` for Reddit. Every source works without them.
 - `sources`: the sources allowed to run, such as `['arxiv', 'github']`. The result type narrows to them.
-- `article: { feed, preferMarkdown }`, `x: { mode }`, `reddit: { provider }`, `huggingface: { revision }`, and `youtube: { timestamps, publishedAt }` apply when the named source runs.
+- `article: { feed, preferMarkdown }`, `x: { mode }`, `reddit: { provider }`, `hackernews: { maxComments }`, `huggingface: { revision }`, and `youtube: { timestamps, publishedAt }` apply when the named source runs.
 
 ## Discover related work
 
@@ -98,19 +99,19 @@ Call `parseExtraction(schema, extract(url))` from `ritaglio/schema` with the cal
 
 Use `isRitaglioError` from `ritaglio/errors` and branch on `moduleName` and `code`. Check `status` for an upstream HTTP failure and `retryAfterMs` for a rate limit. An abort rejects with `signal.reason`.
 
-| Code                 | Meaning                                                                           | What to do                                                                 |
-| -------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `invalidUrl`         | No allowed source accepts the URL. Thrown before any request.                     | Report the input as unsupported, or widen `sources`. Do not retry.         |
-| `invalidOptions`     | An option is out of range: `timeoutMs`, `sources`, or an empty `revision`.        | Fix the call. Do not retry.                                                |
-| `unavailable`        | Missing, deleted, or not public.                                                  | Report it. Do not retry.                                                   |
-| `accessDenied`       | The provider refused the request (HTTP 401 or 403).                               | Pass a token in `env` for GitHub, Hugging Face, or Reddit. Else report it. |
-| `rateLimited`        | The provider asked the caller to slow down.                                       | Wait `retryAfterMs` when set, else back off, then retry.                   |
-| `timeout`            | The extraction exceeded `timeoutMs`.                                              | Retry once, or raise `timeoutMs`.                                          |
-| `responseTooLarge`   | A response exceeded the source's size limit.                                      | Report it. The limit is fixed.                                             |
-| `invalidDocument`    | An unreadable provider response or a caller schema mismatch.                      | Report the provider error or read `SchemaError.issues`.                    |
-| `upstreamFailure`    | Other HTTP failure, unexpected redirect, network error, or an error from `fetch`. | Retry later with backoff. Read `status` and `cause`.                       |
-| `emptyRepository`    | GitHub only: the repository has no commits.                                       | Report it.                                                                 |
-| `unsupportedContent` | X only: the root post has nothing Ritaglio can render.                            | Report it.                                                                 |
+| Code                 | Meaning                                                                                              | What to do                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `invalidUrl`         | No allowed source accepts the URL. Thrown before any request.                                        | Report the input as unsupported, or widen `sources`. Do not retry.         |
+| `invalidOptions`     | An option is out of range: `timeoutMs`, `sources`, an invalid `maxComments`, or an empty `revision`. | Fix the call. Do not retry.                                                |
+| `unavailable`        | Missing, deleted, or not public.                                                                     | Report it. Do not retry.                                                   |
+| `accessDenied`       | The provider refused the request (HTTP 401 or 403).                                                  | Pass a token in `env` for GitHub, Hugging Face, or Reddit. Else report it. |
+| `rateLimited`        | The provider asked the caller to slow down.                                                          | Wait `retryAfterMs` when set, else back off, then retry.                   |
+| `timeout`            | The extraction exceeded `timeoutMs`.                                                                 | Retry once, or raise `timeoutMs`.                                          |
+| `responseTooLarge`   | A response exceeded the source's size limit.                                                         | Report it. The limit is fixed.                                             |
+| `invalidDocument`    | An unreadable provider response or a caller schema mismatch.                                         | Report the provider error or read `SchemaError.issues`.                    |
+| `upstreamFailure`    | Other HTTP failure, unexpected redirect, network error, or an error from `fetch`.                    | Retry later with backoff. Read `status` and `cause`.                       |
+| `emptyRepository`    | GitHub only: the repository has no commits.                                                          | Report it.                                                                 |
+| `unsupportedContent` | X only: the root post has nothing Ritaglio can render.                                               | Report it.                                                                 |
 
 `isRitaglioError(error)` narrows `error.code` by `moduleName`. `isRitaglioError(error, 'ritaglio/github')` narrows to one module's codes, so a `switch` on `code` can be exhaustive. `ERROR_CODES` in `ritaglio/errors` lists every module's codes.
 

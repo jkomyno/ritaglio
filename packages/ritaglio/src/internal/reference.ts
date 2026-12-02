@@ -6,6 +6,7 @@ export type UrlReference =
   | ArxivReference
   | GitHubReference
   | GitHubWorkItemReference
+  | HackerNewsReference
   | HuggingFaceReference
   | RedditReference
   | XReference
@@ -45,6 +46,13 @@ export interface GitHubWorkItemReference {
   kind: 'issue' | 'pullRequest'
   number: number
   anchor?: string
+}
+
+export interface HackerNewsReference {
+  source: 'hackernews'
+  /** `hackernews:` and the decimal item id. */
+  key: string
+  id: string
 }
 
 export interface HuggingFaceReference {

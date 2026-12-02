@@ -2,7 +2,7 @@
   "name": "ritaglio",
   "version": "0.2.0",
   "type": "module",
-  "description": "Extract web articles, X and Reddit posts, YouTube transcripts, arXiv papers, GitHub READMEs, issues and PRs, and Hugging Face cards as Markdown.",
+  "description": "Extract web articles, X and Reddit posts, Hacker News threads, YouTube transcripts, arXiv papers, GitHub READMEs, issues and PRs, and Hugging Face cards as Markdown.",
   "keywords": [
     "markdown",
     "extract",
@@ -16,6 +16,8 @@
     "huggingface",
     "model-card",
     "reddit",
+    "hacker-news",
+    "hackernews",
     "x",
     "twitter",
     "youtube",
@@ -118,6 +120,13 @@
         "@ritaglio/source": "./src/reddit/index.ts",
         "types": "./build/reddit.d.mts",
         "default": "./build/reddit.mjs"
+      }
+    },
+    "./hackernews": {
+      "import": {
+        "@ritaglio/source": "./src/hackernews/index.ts",
+        "types": "./build/hackernews.d.mts",
+        "default": "./build/hackernews.mjs"
       }
     },
     "./youtube": {
