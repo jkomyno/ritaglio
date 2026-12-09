@@ -58,6 +58,13 @@ function renderMedia(media: XMedia): string {
   const videoParts = media.posterUrl ? [`![${alt}](${formatDestination(media.posterUrl)})`] : []
 
   videoParts.push(`[Video](${formatDestination(media.url)})`)
+
+  if (media.transcript) {
+    const heading = media.transcript.generated ? '### Video transcript (auto-generated)' : '### Video transcript'
+
+    videoParts.push(heading, escapeLineLeadingBlockMarker(escapeMarkdown(media.transcript.text)))
+  }
+
   return videoParts.join('\n\n')
 }
 

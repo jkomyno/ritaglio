@@ -1,5 +1,6 @@
 import { asRecord } from '../internal/record'
 import { XError } from './error'
+import { parseAttachments, type Attachment } from './payload'
 import type { XAuthor, XBlock, XInlineMark, XInlineSpan, XMedia, XPost, XTarget, XWarning } from './types'
 
 const HTTPS_URL_CANDIDATE_RE = /https:\/\/[^\s<>"']+/giu
@@ -45,7 +46,11 @@ function trimUrlPunctuation(candidate: string): string {
   return url
 }
 
-export function normalizeStatus(tweet: Record<string, unknown>, reference: XTarget): XPost {
+export function normalizeStatus(
+  tweet: Record<string, unknown>,
+  reference: XTarget,
+  playlists?: Map<XMedia, string>,
+): XPost {
   const author = normalizeAuthor(tweet.author, reference.handle)
   const warnings: XWarning[] = []
   const article = asRecord(tweet.article)
@@ -58,10 +63,10 @@ export function normalizeStatus(tweet: Record<string, unknown>, reference: XTarg
     normalizeArticle(article, blocks, media, warnings)
   } else {
     normalizePost(tweet, blocks, warnings)
-    normalizeRootMedia(tweet, media, warnings)
+    normalizeRootMedia(tweet, media, warnings, playlists)
   }
 
-  const quote = normalizeQuote(tweet.quote, warnings)
+  const quote = normalizeQuote(tweet.quote, warnings, playlists)
 
   if (blocks.length === 0 && media.length === 0 && !quote) {
     throw new XError('unsupportedContent', 'The post has no supported public content.')
@@ -402,14 +407,25 @@ function withInferredHttpsLinks(text: string, spans: XInlineSpan[]): XInlineSpan
   return [...spans, ...inferred].toSorted((left, right) => left.offset - right.offset)
 }
 
-function normalizeRootMedia(tweet: Record<string, unknown>, media: XMedia[], warnings: XWarning[]): void {
-  const container = asRecord(tweet.media)
-
-  for (const item of arrayOfRecords(container?.all)) {
+function normalizeRootMedia(
+  tweet: Record<string, unknown>,
+  media: XMedia[],
+  warnings: XWarning[],
+  playlists?: Map<XMedia, string>,
+): void {
+  for (const item of parseAttachments(tweet.media)) {
     const normalized = normalizeLooseMedia(item, warnings)
 
     if (normalized) {
       media.push(normalized)
+
+      if (playlists && item.type === 'video') {
+        const playlist = item.formats.find((format) => format?.container === 'm3u8')
+
+        if (playlist) {
+          playlists.set(normalized, playlist.url)
+        }
+      }
     }
   }
 }
@@ -494,8 +510,8 @@ function normalizeArticleMedia(item: Record<string, unknown>, warnings: XWarning
   return null
 }
 
-function normalizeLooseMedia(item: Record<string, unknown>, warnings: XWarning[]): XMedia | null {
-  const rawType = stringValue(item.type)?.toLowerCase() ?? ''
+function normalizeLooseMedia(item: Attachment, warnings: XWarning[]): XMedia | null {
+  const rawType = item.type
 
   if (!['photo', 'image', 'gif', 'video', 'animated_gif'].includes(rawType)) {
     warnings.push('unsupportedEntity')
@@ -517,7 +533,7 @@ function normalizeLooseMedia(item: Record<string, unknown>, warnings: XWarning[]
     normalized.posterUrl = posterUrl
   }
 
-  const altText = findAltText(item)
+  const altText = item.extAltText?.trim() || item.altText?.trim()
 
   if (altText) {
     normalized.altText = altText
@@ -526,7 +542,11 @@ function normalizeLooseMedia(item: Record<string, unknown>, warnings: XWarning[]
   return normalized
 }
 
-function normalizeQuote(rawQuote: unknown, warnings: XWarning[]): XPost['quote'] | undefined {
+function normalizeQuote(
+  rawQuote: unknown,
+  warnings: XWarning[],
+  playlists?: Map<XMedia, string>,
+): XPost['quote'] | undefined {
   const quote = asRecord(rawQuote)
   const text = nonEmptyString(quote?.text)
 
@@ -536,7 +556,7 @@ function normalizeQuote(rawQuote: unknown, warnings: XWarning[]): XPost['quote']
 
   const media: XMedia[] = []
 
-  normalizeRootMedia(quote, media, warnings)
+  normalizeRootMedia(quote, media, warnings, playlists)
 
   if (!text && !media.length) {
     return undefined

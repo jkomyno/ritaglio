@@ -1,7 +1,12 @@
 export type XPostType = 'post' | 'note' | 'article'
 
-/** Content Ritaglio dropped from a post: an unsafe link or media URL, or a block or entity it does not support. */
-export type XWarning = 'unsafeLinkDropped' | 'unsafeMediaDropped' | 'unsupportedBlock' | 'unsupportedEntity'
+/** Content Ritaglio could not include in a post. */
+export type XWarning =
+  | 'unsafeLinkDropped'
+  | 'unsafeMediaDropped'
+  | 'unsupportedBlock'
+  | 'unsupportedEntity'
+  | 'transcriptUnavailable'
 
 export interface XAuthor {
   name: string
@@ -30,12 +35,28 @@ export interface XBlock {
   spans?: XInlineSpan[]
 }
 
-/** An image or a video attached to a post. A video has a direct link and, when there is one, a poster image. */
+export interface XTranscriptSegment {
+  /** Cue start in milliseconds on the video's caption timeline. */
+  startMs: number
+  durationMs: number
+  text: string
+}
+
+export interface XTranscript {
+  language?: string
+  /** Whether X marks the caption track as auto-generated. */
+  generated: boolean
+  segments: XTranscriptSegment[]
+  text: string
+}
+
+/** A post's image or video. Videos can include a poster and published captions. */
 export interface XMedia {
   type: 'image' | 'video'
   url: string
   posterUrl?: string
   altText?: string
+  transcript?: XTranscript
 }
 
 export interface XQuote {

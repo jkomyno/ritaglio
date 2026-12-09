@@ -457,6 +457,24 @@ The default `mode: 'thread'` includes the author's own replies. Use `mode: 'post
 
 </details>
 
+#### Read video captions
+
+```ts
+import { extractX } from 'ritaglio/x'
+
+const { markdown, posts } = await extractX('https://x.com/nikos1/status/2130025011218174113', {
+  mode: 'post',
+  transcripts: true,
+})
+
+console.log(markdown)
+console.log(posts[0].media.find((item) => item.type === 'video')?.transcript?.segments)
+```
+
+`transcripts: true` adds published WebVTT captions to videos attached to posts and quoted posts. Markdown keeps the post text and includes the captions beneath each video link. Each video with captions has a `transcript` with `text`, timed `segments` (`startMs`, `durationMs`, `text`), `language` when X supplies it, and `generated` to indicate X's auto-generated tracks.
+
+Ritaglio selects the default non-forced caption track, or the first non-forced track when there is no default. It reads on-demand WebVTT tracks whose cues use the video timeline. If a caption read fails before the extraction deadline, the post keeps its text and video and adds `transcriptUnavailable` to `warnings`. For `extract` from the root import, use `{ x: { transcripts: true } }`.
+
 #### Find recent posts by account
 
 ```ts

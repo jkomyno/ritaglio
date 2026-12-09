@@ -1,24 +1,39 @@
 import { XError } from './error'
+import { readVideoTranscript } from './captions'
 import { serializeXContent } from './markdown'
 import { parseJson } from '../internal/json'
 import { asRecord } from '../internal/record'
-import { runExtraction, type ReadRequest, type Source } from '../internal/request'
+import { runExtraction, type ReadRequest, type Session, type Source } from '../internal/request'
 import { normalizeStatus } from './normalize'
 import { selfReplies } from './thread'
 import { matchXUrl } from './url'
 
 import type { ExtractionEnvelope } from '../internal/extraction'
 import type { CommonOptions } from '../internal/options'
-import type { XPost } from './types'
+import type { XMedia, XPost } from './types'
 
 export { XError, X_ERROR_CODES, type XErrorCode } from './error'
 export { listXPosts, type ListXPostsOptions, type XPostSummary } from './feed'
-export type { XAuthor, XBlock, XInlineMark, XInlineSpan, XMedia, XPost, XPostType, XQuote, XWarning } from './types'
+export type {
+  XAuthor,
+  XBlock,
+  XInlineMark,
+  XInlineSpan,
+  XMedia,
+  XPost,
+  XPostType,
+  XQuote,
+  XTranscript,
+  XTranscriptSegment,
+  XWarning,
+} from './types'
 
 /** Settings for `ritaglio/x`. `ExtractOptions` accepts them under `x`. */
 export interface XSettings {
   /** `thread`, the default, also returns the author's own replies. `post` returns the requested post only. */
   readonly mode?: 'thread' | 'post' | undefined
+  /** Include published video captions in each attachment and in Markdown. Defaults to `false`. */
+  readonly transcripts?: boolean | undefined
 }
 
 export interface ExtractXOptions extends CommonOptions, XSettings {}
@@ -106,6 +121,33 @@ function destinations(posts: XPost[]): { links: string[]; images: string[] } {
   return { links: [...links], images: [...images] }
 }
 
+async function addTranscripts(session: Session, posts: XPost[], playlists: Map<XMedia, string>): Promise<void> {
+  for (const post of posts) {
+    for (const media of [...post.media, ...(post.quote?.media ?? [])]) {
+      const url = playlists.get(media)
+
+      if (!url) {
+        continue
+      }
+
+      try {
+        // eslint-disable-next-line no-await-in-loop -- Read one video at a time to bound caption requests.
+        const transcript = await readVideoTranscript(session, url)
+
+        if (transcript) {
+          media.transcript = transcript
+        }
+      } catch {
+        session.signal.throwIfAborted()
+
+        if (!post.warnings.includes('transcriptUnavailable')) {
+          post.warnings.push('transcriptUnavailable')
+        }
+      }
+    }
+  }
+}
+
 /**
  * Extracts a public X post, article, or same-author thread as Markdown.
  *
@@ -145,7 +187,8 @@ export async function extractX(url: string, options: ExtractXOptions = {}): Prom
       throw new XError('invalidDocument', 'FxEmbed returned an incompatible post.')
     }
 
-    const root = normalizeStatus(status, target)
+    const playlists = options.transcripts ? new Map<XMedia, string>() : undefined
+    const root = normalizeStatus(status, target, playlists)
     const posts: [XPost, ...XPost[]] = [root]
     const skippedPostIds: string[] = []
     const thread =
@@ -159,7 +202,11 @@ export async function extractX(url: string, options: ExtractXOptions = {}): Prom
       for (const reply of selfReplies(status, body.thread)) {
         try {
           posts.push(
-            normalizeStatus(reply.status, { id: reply.id, canonicalUrl: 'https://x.com/i/status/' + reply.id }),
+            normalizeStatus(
+              reply.status,
+              { id: reply.id, canonicalUrl: 'https://x.com/i/status/' + reply.id },
+              playlists,
+            ),
           )
         } catch (error) {
           // A reply with nothing to render must not cost the caller the rest of the thread.
@@ -170,6 +217,10 @@ export async function extractX(url: string, options: ExtractXOptions = {}): Prom
           skippedPostIds.push(reply.id)
         }
       }
+    }
+
+    if (playlists?.size) {
+      await addTranscripts(session, posts, playlists)
     }
 
     return {
