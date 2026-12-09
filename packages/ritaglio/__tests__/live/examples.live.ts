@@ -28,6 +28,23 @@ test.each(mediaCases)(
   },
   20000,
 )
+
+test('extracts the bettermemory announcement and its English video captions', async () => {
+  const { posts, markdown } = await extractX(
+    'https://x.com/nikos1/status/2130025011218174113?a=OtEnNs8IVqhbr7ae-XA&s=20',
+    {
+      mode: 'post',
+      transcripts: true,
+    },
+  )
+  const transcript = posts[0].media.find((item) => item.type === 'video')?.transcript
+
+  expect(transcript).toMatchObject({ language: 'en', generated: true })
+  expect(transcript?.segments[0]?.startMs).toBeGreaterThanOrEqual(0)
+  expect(markdown).toContain("Today we're open sourcing bettermemory.")
+  expect(markdown).toContain('one line change')
+}, 25000)
+
 test('extracts the full article, headings and inline illustrations', async () => {
   const { posts, markdown } = await extractX('https://x.com/sarahfim/status/2125402373149557079', { timeoutMs: 15000 })
 
