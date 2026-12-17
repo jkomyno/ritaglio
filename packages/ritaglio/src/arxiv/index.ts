@@ -203,6 +203,11 @@ const readers: { [F in ArxivFormat]: (metadata: Metadata, session: Session) => P
       throw new ArxivError('invalidDocument', 'arXiv HTML has no paper article.')
     }
 
+    // What arXiv makes of a submission whose source only includes a finished PDF.
+    if (/^See pages? [\w,{} -]+ of \S+\.pdf$/i.test(DomUtils.textContent(article).trim())) {
+      throw new ArxivError('invalidDocument', 'arXiv HTML only points to an attached PDF.')
+    }
+
     const { markdown, ...rest } = renderPaper(article, html, htmlUrl)
 
     if (!markdown) {
