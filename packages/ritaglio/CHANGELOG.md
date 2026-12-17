@@ -1,5 +1,13 @@
 # ritaglio
 
+## 0.3.0
+
+### Minor Changes
+
+- 131d766: The `key` that `classify` returns for an article no longer includes tracking parameters such as `utm_source`, `fbclid`, and `gclid`, so every shared spelling of one page has one key. The `url` field and the request are unchanged. A cache keyed on `key` reads an affected page once more after upgrading.
+- 0bd1c08: Add Hacker News story and comment extraction through `ritaglio` and `ritaglio/hackernews`, with nested replies, a configurable comment limit, and canonical citations. Hacker News item permalinks now route to `hackernews` instead of `article`, and an item URL without a numeric ID throws `invalidUrl`. Pass `sources: ['article']` to keep reading them as articles.
+- abaa0c9: Read published X video captions with `extractX(url, { transcripts: true })`. The Markdown includes the post text and captions, and each captioned video includes a transcript with timed cues.
+
 ## 0.2.0
 
 ### Minor Changes
