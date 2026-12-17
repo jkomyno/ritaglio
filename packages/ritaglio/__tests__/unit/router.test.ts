@@ -95,6 +95,23 @@ describe('classify', () => {
     expect(classify(url)).toMatchObject(expected)
   })
 
+  test.each([
+    ['https://example.org/post?utm_source=x&id=1&utm_medium=social#top', 'article:https://example.org/post?id=1'],
+    ['https://example.org/post?fbclid=abc', 'article:https://example.org/post'],
+    ['https://example.org/post?UTM_Campaign=a&gclid=b&mc_eid=c', 'article:https://example.org/post'],
+    ['https://example.org/post?q=a+b&ref=home', 'article:https://example.org/post?q=a+b&ref=home'],
+    ['https://example.org/post?utm=1&source=utm_source', 'article:https://example.org/post?utm=1&source=utm_source'],
+    ['https://example.org/post?%E0%A4%A=1&utm_source=x', 'article:https://example.org/post?%E0%A4%A=1'],
+  ])('keys %s without its tracking parameters', (url, key) => {
+    expect(classify(url)?.key).toBe(key)
+  })
+
+  test('keeps every parameter in the URL an article is fetched from', () => {
+    const url = 'https://example.org/post?utm_source=x&id=1'
+
+    expect(classify(url)).toEqual({ source: 'article', key: 'article:https://example.org/post?id=1', url })
+  })
+
   test('keeps the arXiv identity of every spelling of one paper version', () => {
     const keys = ['abs/2506.11992v1', 'html/2506.11992v1#S2', 'pdf/2506.11992v1.pdf?download=1'].map(
       (path) => classify('https://www.arxiv.org/' + path)?.key,

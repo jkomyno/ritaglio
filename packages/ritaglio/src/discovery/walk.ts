@@ -2,7 +2,7 @@ import { RitaglioError } from '../errors'
 import { classify } from '../index'
 import { asRecord } from '../internal/record'
 import { DEFAULT_TIMEOUT_MS } from '../internal/request'
-import { webUrl } from '../internal/url'
+import { articleKey, webUrl } from '../internal/url'
 
 import type { Fetch } from '../internal/options'
 import type {
@@ -306,7 +306,7 @@ function identify(input: string): Identity | undefined {
   url.hash = ''
 
   const bare = url.href
-  const key = reference && reference.source !== 'article' ? reference.key : 'article:' + bare
+  const key = reference && reference.source !== 'article' ? reference.key : articleKey(bare)
 
   return { key, canonicalUrl: bare, aliases: distinct([href], bare) }
 }

@@ -16,7 +16,7 @@ export type UrlReferenceOf<S extends SourceId> = Extract<UrlReference, { source:
 
 export interface ArticleReference {
   source: 'article'
-  /** `article:` and the URL without its fragment. */
+  /** `article:` and the URL without its fragment or tracking parameters such as `utm_source`. */
   key: string
   url: string
 }
