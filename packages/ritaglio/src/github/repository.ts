@@ -3,7 +3,6 @@ import {
   array,
   boolean,
   entries,
-  literal,
   nullable,
   number,
   object,
@@ -11,15 +10,18 @@ import {
   parse,
   string,
   transform,
-  unknown,
 } from '../internal/parse'
 import { GitHubError } from './error'
+import { MARKDOWN_README } from './readme'
 import { repositoryName } from './url'
 
 import type { Schema } from '../internal/parse'
-import type { GitHubExtraction, GitHubLanguage, GitHubLicense } from './index'
+import type { GitHubExtraction, GitHubLanguage } from './index'
 
 const visibilityPayload = object({ private: boolean, visibility: optional(string) })
+
+/** GitHub's SPDX placeholder for a license it cannot identify. */
+const UNIDENTIFIED = 'NOASSERTION'
 
 const repositoryPayload = object({
   fullName: transform(string, (name) => (repositoryName.test(name) ? name : undefined)),
@@ -27,28 +29,27 @@ const repositoryPayload = object({
   description: transform(nullable(string), (description) => description ?? null),
   topics: array(string),
   stargazersCount: transform(number, (count) => (Number.isSafeInteger(count) ? count : undefined)),
-  license: nullable(unknown),
+  license: optional(nullable(object({ spdxId: nullable(string) }))),
 })
 
-/** GitHub's SPDX placeholder for a license file it cannot identify. */
-const UNIDENTIFIED = 'NOASSERTION'
-
-const licensePayload = object({
-  path: string,
-  encoding: literal('base64'),
-  content: transform(string, decodeBase64),
-  license: nullable(object({ spdxId: nullable(string) })),
+const rootPayload = object({
+  sha: transform(string, (sha) => (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha) ? sha : undefined)),
+  tree: array(object({ path: string, mode: string, type: string })),
 })
+
+/** Git's modes for a regular and an executable file. A symbolic link's content is only its target path. */
+const FILE_MODES = new Set(['100644', '100755'])
+const README = /^readme(?:\.|$)/i
+const PLAIN_README = /^readme(?:\.txt)?$/i
+/** Where else GitHub looks for a README. */
+const README_DIRECTORIES = new Set(['.github', 'docs'])
+/** `LICENSE`, `LICENCE.md`, `LICENSE-APACHE-2.0`, `MIT-LICENSE`, `UNLICENSE`, `COPYING`, or `COPYING3.LIB`. */
+const LICENSE =
+  /^(?:(?:[a-z\d.]+-)?(?:un)?licen[sc]e(?:[-_][a-z\d_-]+(?:\.\d+)*)?(?:\.(?:md|markdown|txt|rst|html))?|copying\d*(?:\.(?:lib|lesser|runtime|md|txt))?)$/i
+/** Bounds how many files one repository can make Ritaglio read. */
+const MAX_LICENSES = 5
 
 const languagesPayload = transform(entries(number), byShare)
-
-function decodeBase64(content: string): string | undefined {
-  try {
-    return new TextDecoder().decode(Uint8Array.from(atob(content), (char) => char.charCodeAt(0)))
-  } catch {
-    return undefined
-  }
-}
 
 function byShare(sizes: [name: string, bytes: number][]): GitHubLanguage[] {
   const total = sizes.reduce((sum, [, bytes]) => sum + bytes, 0)
@@ -68,10 +69,13 @@ function read<Parsed>(schema: Schema<Parsed>, payload: unknown, field: string): 
   return result.value
 }
 
-type RepositoryMetadata = Pick<GitHubExtraction, 'repository' | 'defaultBranch' | 'description' | 'topics' | 'stars'>
+type RepositoryMetadata = Pick<
+  GitHubExtraction,
+  'repository' | 'defaultBranch' | 'description' | 'topics' | 'stars' | 'licenseId'
+>
 
-/** Parses a public repository's metadata. `hasLicense` says whether GitHub found a license file in it. */
-export function parseRepository(text?: string): { metadata: RepositoryMetadata; hasLicense: boolean } {
+/** Parses a public repository's metadata. */
+export function parseRepository(text?: string): RepositoryMetadata {
   const payload = parseJson(text ?? 'null')
   const access = read(visibilityPayload, payload, 'repository visibility')
 
@@ -84,27 +88,46 @@ export function parseRepository(text?: string): { metadata: RepositoryMetadata; 
     payload,
     'repository metadata',
   )
-
-  return {
-    metadata: { repository: fullName, defaultBranch, description, topics, stars: stargazersCount },
-    hasLicense: license !== undefined,
-  }
-}
-
-/** Parses the license file GitHub detected. `blob` is the repository's file URL at the commit it was read from. */
-export function parseLicense(text: string, blob: string): GitHubLicense {
-  const { path, content, license } = read(licensePayload, parseJson(text), 'license data')
   const spdxId = license?.spdxId
 
   return {
-    ...(spdxId && spdxId !== UNIDENTIFIED ? { spdxId } : {}),
-    path,
-    sourceUrl: blob + '/' + path.split('/').map(encodeURIComponent).join('/'),
-    text: content,
+    repository: fullName,
+    defaultBranch,
+    description,
+    topics,
+    stars: stargazersCount,
+    ...(spdxId && spdxId !== UNIDENTIFIED ? { licenseId: spdxId } : {}),
+  }
+}
+
+/** What the root directory at the default branch's current commit offers. */
+export interface RepositoryRoot {
+  commit: string
+  /** A README whose source Ritaglio can read: Markdown or plain text. */
+  readme: string | undefined
+  /** Whether GitHub may find a README that `readme` does not name, in another format or directory. */
+  otherReadme: boolean
+  licenses: string[]
+}
+
+/** Parses the root directory's listing. Asked for a ref, GitHub reports the commit it resolved to as `sha`. */
+export function parseRoot(text?: string): RepositoryRoot {
+  const { sha, tree } = read(rootPayload, parseJson(text ?? 'null'), 'file listing')
+  const files = tree.filter(({ type, mode }) => type === 'blob' && FILE_MODES.has(mode)).map(({ path }) => path)
+  const readmes = files.filter((path) => README.test(path))
+  const plain = readmes.length === 1 ? readmes.find((path) => PLAIN_README.test(path)) : undefined
+
+  return {
+    commit: sha,
+    readme: readmes.find((path) => MARKDOWN_README.test(path)) ?? plain,
+    otherReadme: tree.some(({ path, type }) =>
+      type === 'tree' ? README_DIRECTORIES.has(path.toLowerCase()) : README.test(path),
+    ),
+    licenses: files.filter((path) => LICENSE.test(path)).slice(0, MAX_LICENSES),
   }
 }
 
 /** Parses the byte count of each language, whose names GitHub sends as keys. */
-export function parseLanguages(text: string): GitHubLanguage[] {
-  return read(languagesPayload, parseForeignJson(text), 'language data')
+export function parseLanguages(text?: string): GitHubLanguage[] {
+  return read(languagesPayload, parseForeignJson(text ?? 'null'), 'language data')
 }

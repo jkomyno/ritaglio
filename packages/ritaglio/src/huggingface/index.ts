@@ -1,12 +1,11 @@
-import { parseDocument } from 'htmlparser2'
 import { escapeMarkdown, formatDestination } from '../internal/markdown'
 import { asRecord } from '../internal/record'
 import { HuggingFaceError } from './error'
 import { CARD_JSON, HUGGING_FACE, hubReader, jsonObject } from './hub'
 import { camelCaseKeys } from '../internal/json'
 import { runExtraction } from '../internal/request'
-import { normalizeAuthorMarkdown, type HtmlRenderer } from '../internal/author-markdown'
-import { renderContent } from '../internal/html-markdown/render'
+import { normalizeAuthorMarkdown } from '../internal/author-markdown'
+import { renderAuthorHtml } from '../internal/html-markdown/author'
 import { credential } from '../internal/options'
 import { matchHuggingFaceUrl, validId } from './url'
 import {
@@ -70,10 +69,6 @@ type RepositoryDetails = { repoType: 'model'; model: ModelMetadata } | { repoTyp
 
 /** A Hugging Face model or dataset. `repoType` tells which metadata it carries. */
 export type HuggingFaceExtraction = HuggingFaceRepository & RepositoryDetails
-
-/** Card HTML, such as centered logos and benchmark tables, becomes Markdown images and GFM tables. */
-const renderCardHtml: HtmlRenderer = (html, { linkBase, imageBase }) =>
-  renderContent(parseDocument(html).children, linkBase, linkBase, '', imageBase)
 
 function summary(data: RepositoryDetails): string[] {
   if (data.repoType === 'dataset') {
@@ -212,7 +207,7 @@ export async function extractHuggingFace(
       ? normalizeAuthorMarkdown(card.authorMarkdown, {
           linkBase: canonicalUrl + '/blob/' + commit + '/',
           imageBase: canonicalUrl + '/resolve/' + commit + '/',
-          renderHtml: renderCardHtml,
+          renderHtml: renderAuthorHtml,
         })
       : undefined
     const data: RepositoryDetails =

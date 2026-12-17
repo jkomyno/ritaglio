@@ -14,6 +14,8 @@ export interface AuthorMarkdownOptions {
   readonly imageBase: string
   /** Renders HTML blocks and inline tags. Without it, raw HTML is escaped so it shows as text. */
   readonly renderHtml?: HtmlRenderer | undefined
+  /** Reports bare URLs in `links`, for a provider that turns them into links. Their text stays as written. */
+  readonly bareLinks?: boolean | undefined
 }
 
 export interface AuthorMarkdown {
@@ -26,6 +28,8 @@ interface Context {
   readonly options: AuthorMarkdownOptions
   readonly links: Set<string>
   readonly images: Set<string>
+  /** Labels that reference images use, so their definitions count as images. */
+  readonly imageLabels: ReadonlySet<string>
   /** Characters link-text scans may still read. Past it, an opening bracket is escaped instead of scanned. */
   budget: number
 }
@@ -64,6 +68,9 @@ const BLOCK_TAGS = new Set(
 const CONTAINER = /^(?:[ \t]*(?:>|[-+*](?=[ \t])|\d{1,9}[.)](?=[ \t]))[ \t]?)+/
 const DEFINITION =
   /^([ \t]{0,3}\[(?:[^\\\]]|\\.){1,999}\]:)([ \t]*\n?[ \t]*)(<[^<>\n]*>|[^\s<]\S*)((?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*)$/
+/** A reference image: `![alt][label]`, `![label][]`, or `![label]`. */
+const IMAGE_REFERENCE = /!\[((?:[^\\[\]]|\\.)*)\](?:\[((?:[^\\[\]]|\\.)*)\])?(?!\()/g
+const BARE_URL = /(?<![\w/])https?:\/\/[^\s<|]+/gi
 const SPECIAL = /[\\`![\]<]/g
 const ESCAPABLE = /^[!-/:-@[-`{-~]$/
 const AUTOLINK = /^<([A-Za-z][A-Za-z0-9+.-]{1,31}):[^\s<>]*>/
@@ -78,7 +85,13 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
  * not detected, so their text is normalized like prose.
  */
 export function normalizeAuthorMarkdown(source: string, options: AuthorMarkdownOptions): AuthorMarkdown {
-  const context: Context = { options, links: new Set(), images: new Set(), budget: 64 * source.length + 65_536 }
+  const context: Context = {
+    options,
+    links: new Set(),
+    images: new Set(),
+    imageLabels: new Set([...source.matchAll(IMAGE_REFERENCE)].map(([, alt = '', label]) => labelKey(label || alt))),
+    budget: 64 * source.length + 65_536,
+  }
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
   const out: string[] = []
 
@@ -150,6 +163,11 @@ export function normalizeAuthorMarkdown(source: string, options: AuthorMarkdownO
   flush()
 
   return { markdown: out.join('\n'), links: [...context.links], images: [...context.images] }
+}
+
+/** Labels match without regard to case or the amount of whitespace. */
+function labelKey(label: string): string {
+  return label.trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
 function indentation(line: string): number {
@@ -245,10 +263,12 @@ function normalizeParagraph(lines: string[], context: Context): string | undefin
     }
 
     const [, label = '', space = '', raw = '', rest = ''] = definition
-    const url = webUrl(unescape(raw.startsWith('<') ? raw.slice(1, -1) : raw), context.options.linkBase)
+    const image = context.imageLabels.has(labelKey(label.trim().slice(1, -2)))
+    const { linkBase, imageBase } = context.options
+    const url = webUrl(unescape(raw.startsWith('<') ? raw.slice(1, -1) : raw), image ? imageBase : linkBase)
 
     if (url) {
-      context.links.add(url)
+      ;(image ? context.images : context.links).add(url)
       kept.push(container + label + space.replace(/\n[ \t]*/, ' ') + formatDestination(url) + rest)
     }
   }
@@ -278,13 +298,15 @@ function normalizeInline(text: string, context: Context): string {
   while (index < text.length) {
     SPECIAL.lastIndex = index
     const found = SPECIAL.exec(text)
+    const plain = text.slice(index, found?.index)
+
+    addBareLinks(plain, context)
+    out.push(plain)
 
     if (!found) {
-      out.push(text.slice(index))
       break
     }
 
-    out.push(text.slice(index, found.index))
     index = found.index
 
     const [next, end] = special(inline, index, context)
@@ -294,6 +316,21 @@ function normalizeInline(text: string, context: Context): string {
   }
 
   return out.join('')
+}
+
+function addBareLinks(text: string, context: Context): void {
+  if (!context.options.bareLinks) {
+    return
+  }
+
+  for (const [match] of text.matchAll(BARE_URL)) {
+    // Punctuation after a URL belongs to the sentence, and so does a parenthesis the URL does not open.
+    const url = webUrl(unescape(match.replace(match.includes('(') ? /[?!.,:;*_~'"]+$/ : /[?!.,:;*_~'")]+$/, '')))
+
+    if (url) {
+      context.links.add(url)
+    }
+  }
 }
 
 /** Handles the construct at `text[start]`, one of the characters in SPECIAL. Returns the output and where to resume. */
@@ -467,7 +504,11 @@ function angle(inline: Inline, start: number, context: Context): [string, number
     const url = /^https?$/i.test(autolink[1] ?? '') ? webUrl(autolink[0].slice(1, -1)) : undefined
 
     if (url) {
-      context.links.add(url)
+      // A reference image's definition is written with an autolink-shaped destination.
+      if (!context.images.has(url)) {
+        context.links.add(url)
+      }
+
       return [autolink[0], start + autolink[0].length]
     }
 

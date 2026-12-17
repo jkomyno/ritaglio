@@ -1,8 +1,8 @@
-import { apiClient, GITHUB } from './api'
+import { apiClient, GITHUB, rawClient } from './api'
 import { GitHubError } from './error'
-import { parseLanguages, parseLicense, parseRepository } from './repository'
+import { parseLanguages, parseRepository, parseRoot } from './repository'
 import { runExtraction } from '../internal/request'
-import { readReadme, type GitHubReadme } from './readme'
+import { readReadmeSource, readReadme, type GitHubReadme, type RenderedReadme } from './readme'
 import { escapeMarkdown } from '../internal/markdown'
 import { credential } from '../internal/options'
 import { matchGitHubRepositoryUrl } from './url'
@@ -16,8 +16,8 @@ export { extractGitHubWorkItem, type GitHubComment, type GitHubWorkItemExtractio
 
 /** Settings for GitHub repositories. `ExtractOptions` accepts them under `github`. Issues and pull requests ignore them. */
 export interface GitHubSettings {
-  /** Default `true`: reads the license file when GitHub detects one. `false` skips that request. */
-  readonly license?: boolean | undefined
+  /** Default `true`: reads the license files. `false` skips those requests. `licenseId` stays available. */
+  readonly licenses?: boolean | undefined
   /** Default `true`: reads the languages GitHub detects. `false` skips that request. */
   readonly languages?: boolean | undefined
 }
@@ -25,10 +25,8 @@ export interface GitHubSettings {
 /** Reads `env.GH_TOKEN`, then `env.GITHUB_TOKEN`, as the gh CLI does. */
 export interface ExtractGitHubOptions extends CommonOptions, GitHubSettings {}
 
-/** The license file GitHub detects, such as `LICENSE`, `LICENCE.md`, or `COPYING`. */
+/** A license file in the root directory, such as `LICENSE`, `LICENCE.md`, or `COPYING`. */
 export interface GitHubLicense {
-  /** The SPDX identifier, such as `MIT`. Absent when GitHub does not recognize the license. */
-  spdxId?: string
   path: string
   /** The file at `commit`. */
   sourceUrl: string
@@ -55,14 +53,20 @@ export interface GitHubExtraction extends ExtractionEnvelope<'github'> {
   stars: number
   commit: string
   readme?: GitHubReadme
-  /** Absent when GitHub detects no license file, or when the `license` setting is `false`. */
-  license?: GitHubLicense
+  /** The SPDX identifier GitHub detects, such as `MIT`. Absent when it finds no license or does not recognize it. */
+  licenseId?: string
+  /** Up to five, by name. Empty when there are none, absent when the `licenses` setting is `false`. */
+  licenses?: GitHubLicense[]
   /** Largest first, for the default branch. Empty when GitHub detects none, absent when the setting is `false`. */
   languages?: GitHubLanguage[]
 }
 
+function fileUrl(directory: string, path: string): string {
+  return directory + '/' + encodeURIComponent(path)
+}
+
 /**
- * Extracts a public GitHub repository's metadata and languages, and its README and license file at the default branch's
+ * Extracts a public GitHub repository's metadata and languages, and its README and license files at the default branch's
  * current commit.
  *
  * @throws {GitHubError} With a code from `GITHUB_ERROR_CODES`: `invalidUrl` before any request, `emptyRepository`
@@ -77,23 +81,37 @@ export async function extractGitHub(input: string, options: ExtractGitHubOptions
 
   return runExtraction(GITHUB, options, async (session) => {
     const get = apiClient(session, credential(options.env, 'GH_TOKEN', 'GITHUB_TOKEN'))
-    const { metadata: repo, hasLicense } = parseRepository(await get('/repos/' + requested, JSON_TYPE, 'repository'))
+    const raw = rawClient(session)
+    const repo = parseRepository(await get('/repos/' + requested, JSON_TYPE, 'repository'))
     const base = '/repos/' + repo.repository
-    const commit = (
-      await get(base + '/commits/' + encodeURIComponent(repo.defaultBranch), 'application/vnd.github.sha', 'commit')
-    )?.trim()
-
-    if (!commit || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) {
-      throw new GitHubError('invalidDocument', 'GitHub returned an invalid commit SHA.')
-    }
-
-    const canonicalUrl = 'https://github.com/' + repo.repository
-    const [html, license, languages] = await Promise.all([
-      get(base + '/readme?ref=' + commit, 'application/vnd.github.html+json', 'readme'),
-      hasLicense && options.license !== false ? get(base + '/license?ref=' + commit, JSON_TYPE, 'license') : undefined,
-      options.languages === false ? undefined : get(base + '/languages', JSON_TYPE, 'languages'),
+    const [root, languages] = await Promise.all([
+      get(base + '/git/trees/HEAD', JSON_TYPE, 'root').then(parseRoot),
+      options.languages === false ? undefined : get(base + '/languages', JSON_TYPE, 'languages').then(parseLanguages),
     ])
-    const rendered = html === undefined ? undefined : readReadme(html, repo.repository, commit)
+    const { commit } = root
+    const canonicalUrl = 'https://github.com/' + repo.repository
+    const blobUrl = canonicalUrl + '/blob/' + commit
+    const rawUrl = 'https://raw.githubusercontent.com/' + repo.repository + '/' + commit
+    const readReadmeFile = async (): Promise<RenderedReadme | undefined> => {
+      if (root.readme) {
+        return readReadmeSource(await raw(fileUrl(rawUrl, root.readme)), root.readme, blobUrl, rawUrl)
+      }
+
+      const html = root.otherReadme
+        ? await get(base + '/readme?ref=' + commit, 'application/vnd.github.html+json', 'readme')
+        : undefined
+
+      return html === undefined ? undefined : readReadme(html, blobUrl, rawUrl)
+    }
+    const readLicense = async (path: string): Promise<GitHubLicense> => ({
+      path,
+      sourceUrl: fileUrl(blobUrl, path),
+      text: await raw(fileUrl(rawUrl, path)),
+    })
+    const [rendered, licenses] = await Promise.all([
+      readReadmeFile(),
+      options.licenses === false ? undefined : Promise.all(root.licenses.map(readLicense)),
+    ])
     const markdown =
       [
         '# ' + escapeMarkdown(repo.repository),
@@ -114,8 +132,8 @@ export async function extractGitHub(input: string, options: ExtractGitHubOptions
       ...repo,
       commit,
       readme: rendered?.readme,
-      ...(license === undefined ? {} : { license: parseLicense(license, canonicalUrl + '/blob/' + commit) }),
-      ...(languages === undefined ? {} : { languages: parseLanguages(languages) }),
+      ...(licenses ? { licenses } : {}),
+      ...(languages ? { languages } : {}),
     }
   })
 }

@@ -14,9 +14,13 @@ test.each([
     expect(result.canonicalUrl).toBe(url)
     expect(result.readme?.sourceUrl).toStartWith(url + '/blob/' + result.commit + '/')
     expect(result.readme?.markdown).toContain(passage)
-    expect(result.license?.spdxId).toBe('MIT')
-    expect(result.license?.text).toContain('Permission is hereby granted')
-    expect(result.license?.sourceUrl).toStartWith(url + '/blob/' + result.commit + '/')
+
+    // GitHub does not document that a tree listing for a ref reports the commit. This endpoint accepts only commits.
+    const commit = await fetch('https://api.github.com/repos/' + repo + '/git/commits/' + result.commit)
+
+    expect(commit.status).toBe(200)
+    expect(result.licenseId).toBe('MIT')
+    expect(result.licenses?.[0]?.text).toContain('Permission is hereby granted')
     expect(result.languages?.[0]?.name).toBe('TypeScript')
 
     const db = new Database(':memory:')

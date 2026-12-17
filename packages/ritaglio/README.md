@@ -165,7 +165,7 @@ declare function classify(url: string, options?: ClassifyOptions): UrlReference 
 | `article`     | `{ feed, preferMarkdown }`         | `{ feed: 'auto', preferMarkdown: false }` | Settings for web articles. See [Web articles](#web-articles).                                                                                    |
 | `x`           | `{ mode }`                         | `{ mode: 'thread' }`                      | Settings for X. See [X](#x-posts-articles-and-threads).                                                                                          |
 | `reddit`      | `{ provider }`                     | from `env`                                | Settings for Reddit. See [Reddit](#reddit-posts).                                                                                                |
-| `github`      | `{ license, languages }`           | `{ license: true, languages: true }`      | Settings for GitHub repositories. See [GitHub](#github-repositories).                                                                            |
+| `github`      | `{ licenses, languages }`          | `{ licenses: true, languages: true }`     | Settings for GitHub repositories. See [GitHub](#github-repositories).                                                                            |
 | `hackernews`  | `{ maxComments }`                  | `{ maxComments: 50 }`                     | Settings for Hacker News. See [Hacker News](#hacker-news-items).                                                                                 |
 | `huggingface` | `{ revision }`                     | the default branch                        | Settings for Hugging Face. See [Hugging Face](#hugging-face-models-and-datasets).                                                                |
 | `youtube`     | `{ timestamps, publishedAt }`      | `{ timestamps: true, publishedAt: true }` | Settings for YouTube. See [YouTube](#youtube-videos).                                                                                            |
@@ -711,28 +711,31 @@ import { extractGitHub } from 'ritaglio/github'
 const repo = await extractGitHub('https://github.com/jkomyno/ritaglio', { env: { GH_TOKEN: process.env.GH_TOKEN } })
 
 console.log(repo.repository, repo.stars, repo.commit, repo.readme?.path)
-console.log(repo.license?.spdxId, repo.languages)
+console.log(repo.licenseId, repo.licenses, repo.languages)
 ```
 
-Pass a public repository root URL. Ritaglio reads the repository metadata, the languages, and the README and license file at the default branch's current commit.
+Pass a public repository root URL. Ritaglio reads the repository metadata, the languages, and the README and license files at the default branch's current commit.
 
-| Field           | Type                            | Value                                                                                                                                                                 |
-| --------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repository`    | `string`                        | `owner/name` as GitHub spells it. Equal to `title`.                                                                                                                   |
-| `description`   | `string \| null`                |                                                                                                                                                                       |
-| `defaultBranch` | `string`                        |                                                                                                                                                                       |
-| `topics`        | `string[]`                      |                                                                                                                                                                       |
-| `stars`         | `number`                        |                                                                                                                                                                       |
-| `commit`        | `string`                        | The SHA that the README and the license file were read at.                                                                                                            |
-| `readme`        | `GitHubReadme \| undefined`     | `path`, `sourceUrl` (the file at `commit`), and `markdown` (the README alone). Absent when the repository has no README.                                              |
-| `license`       | `GitHubLicense \| undefined`    | `path`, `sourceUrl` (the file at `commit`), `text` (the file as written), and `spdxId`, such as `MIT`. `spdxId` is absent when GitHub does not recognize the license. |
-| `languages`     | `GitHubLanguage[] \| undefined` | The languages GitHub detects on the default branch, largest first, each with `name`, `bytes`, and `percentage`. Empty when there are none.                            |
+| Field           | Type                            | Value                                                                                                                                                                |
+| --------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repository`    | `string`                        | `owner/name` as GitHub spells it. Equal to `title`.                                                                                                                  |
+| `description`   | `string \| null`                |                                                                                                                                                                      |
+| `defaultBranch` | `string`                        |                                                                                                                                                                      |
+| `topics`        | `string[]`                      |                                                                                                                                                                      |
+| `stars`         | `number`                        |                                                                                                                                                                      |
+| `commit`        | `string`                        | The SHA that the README and the license files were read at.                                                                                                          |
+| `readme`        | `GitHubReadme \| undefined`     | `path`, `sourceUrl` (the file at `commit`), and `markdown` (the README alone). Absent when the repository has no README.                                             |
+| `licenseId`     | `string \| undefined`           | The SPDX identifier GitHub detects, such as `MIT`. Absent when there is no license or GitHub does not recognize it.                                                  |
+| `licenses`      | `GitHubLicense[] \| undefined`  | Up to five license files from the root directory, each with `path`, `sourceUrl` (the file at `commit`), and `text` (the file as written). Empty when there are none. |
+| `languages`     | `GitHubLanguage[] \| undefined` | The languages GitHub detects on the default branch, largest first, each with `name`, `bytes`, and `percentage`. Empty when there are none.                           |
 
 `markdown` holds the name, the description, and the README. `citationUrl` is `readme.sourceUrl`, or the tree at `commit` when there is no README. Relative README links resolve within that commit.
 
-GitHub finds the README and the license file under any usual name, such as `readme.md`, `LICENCE`, or `COPYING`. When a repository has several license files, GitHub picks one. `markdown` leaves the license text out.
+File names match in any case and usual spelling, such as `readme.md`, `LICENCE`, `LICENSE-APACHE`, or `COPYING`. `markdown` leaves the license text out.
 
-An extraction makes five requests, or four when there is no license file. Set `license: false` or `languages: false` to skip a request. With `extract`, pass them under `github`. `linkProvider` skips both.
+An extraction makes three requests to `api.github.com`. It reads the files from `raw.githubusercontent.com`, which does not count against the API rate limit, and never sends your token there. A README that is a symbolic link, sits in `docs` or `.github`, or is neither Markdown nor plain text takes a fourth API request, because GitHub renders it. So does looking for one in those directories when the root has none.
+
+Set `languages: false` to save an API request, or `licenses: false` to skip the license files. With `extract`, pass them under `github`. `linkProvider` sets both to `false`.
 
 Requests are anonymous unless `env` holds `GH_TOKEN` or `GITHUB_TOKEN`. Anonymous requests share GitHub's low rate limit. A repository without commits throws `emptyRepository`.
 

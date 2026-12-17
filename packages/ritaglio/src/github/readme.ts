@@ -1,4 +1,6 @@
 import { DomUtils, ElementType, parseDocument } from 'htmlparser2'
+import { normalizeAuthorMarkdown } from '../internal/author-markdown'
+import { renderAuthorHtml } from '../internal/html-markdown/author'
 import { escapeMarkdown, formatDestination, longestBacktickRun, wrapInlineCode } from '../internal/markdown'
 import { GitHubError } from './error'
 
@@ -13,7 +15,7 @@ export interface GitHubReadme {
   markdown: string
 }
 
-interface RenderedReadme {
+export interface RenderedReadme {
   readme: GitHubReadme
   links: string[]
   images: string[]
@@ -37,7 +39,44 @@ function destination(input: string | undefined, file: URL, prefix: string): stri
   return prefix + url.pathname + url.search + url.hash
 }
 
-export function readReadme(html: string, repository: string, commit: string): RenderedReadme {
+export const MARKDOWN_README: RegExp = /^readme\.(?:md|markdown|mdown|mkdn?)$/i
+
+function fenced(code: string, language = ''): string {
+  const fence = '`'.repeat(Math.max(3, longestBacktickRun(code) + 1))
+
+  return fence + language + '\n' + code.replace(/\n$/, '') + '\n' + fence
+}
+
+// Stand-ins for the repository's root, so a destination such as `/docs/a.md` resolves within the repository.
+const LINK_ROOT = 'https://blob.invalid'
+const IMAGE_ROOT = 'https://raw.invalid'
+
+/** Reads the source of a README in the repository's root directory. One without a Markdown extension is plain text. */
+export function readReadmeSource(source: string, path: string, blob: string, raw: string): RenderedReadme {
+  const sourceUrl = blob + '/' + encodeURIComponent(path)
+
+  if (!MARKDOWN_README.test(path)) {
+    return { readme: { path, sourceUrl, markdown: fenced(source.replace(/\r\n?/g, '\n')) }, links: [], images: [] }
+  }
+
+  const body = normalizeAuthorMarkdown(source, {
+    linkBase: LINK_ROOT + '/' + encodeURIComponent(path),
+    imageBase: IMAGE_ROOT + '/' + encodeURIComponent(path),
+    renderHtml: renderAuthorHtml,
+    bareLinks: true,
+  })
+  const pin = (text: string) =>
+    text.replaceAll(LINK_ROOT + '/', () => blob + '/').replaceAll(IMAGE_ROOT + '/', () => raw + '/')
+
+  return {
+    readme: { path, sourceUrl, markdown: pin(body.markdown).trim() },
+    links: body.links.map(pin),
+    images: body.images.map(pin),
+  }
+}
+
+/** Renders a README from the HTML GitHub makes of it, for formats other than Markdown and for other directories. */
+export function readReadme(html: string, blob: string, raw: string): RenderedReadme {
   const root = DomUtils.findOne(
     (node) => node.attribs.id === 'readme' && !!node.attribs['data-path'],
     parseDocument(html).children,
@@ -49,8 +88,6 @@ export function readReadme(html: string, repository: string, commit: string): Re
   }
 
   const file = new URL('/' + path.split('/').map(encodeURIComponent).join('/'), 'https://github.com')
-  const blob = 'https://github.com/' + repository + '/blob/' + commit
-  const raw = 'https://raw.githubusercontent.com/' + repository + '/' + commit
   const links = new Set<string>()
   const images = new Set<string>()
 
@@ -86,14 +123,12 @@ export function readReadme(html: string, repository: string, commit: string): Re
     }
 
     if (name === 'pre') {
-      const code = DomUtils.textContent(node).replace(/\n$/, '')
-      const fence = '`'.repeat(Math.max(3, longestBacktickRun(code) + 1))
       const language =
         node.parent &&
         'attribs' in node.parent &&
         /(?:^|\s)highlight-source-([\w+-]+)/.exec(node.parent.attribs.class ?? '')?.[1]
 
-      return '\n\n' + fence + (language || '') + '\n' + code + '\n' + fence + '\n\n'
+      return '\n\n' + fenced(DomUtils.textContent(node), language || '') + '\n\n'
     }
 
     if (name === 'code') {

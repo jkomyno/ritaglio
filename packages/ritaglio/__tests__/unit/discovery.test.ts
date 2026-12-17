@@ -531,17 +531,12 @@ describe('linkProvider', () => {
         })
       }
 
-      if (url.pathname === '/repos/o/r/commits/main') {
-        return new Response(sha, { headers: { 'content-type': 'text/plain' } })
+      if (url.pathname === '/repos/o/r/git/trees/HEAD') {
+        return Response.json({ sha, tree: [{ path: 'README.md', mode: '100644', type: 'blob' }] })
       }
 
-      if (url.pathname === '/repos/o/r/readme') {
-        return new Response(
-          '<div id="readme" data-path="README.md"><p><a href="https://example.com/doc">Doc</a></p></div>',
-          {
-            headers: { 'content-type': 'text/html' },
-          },
-        )
+      if (input === 'https://raw.githubusercontent.com/o/r/' + sha + '/README.md') {
+        return new Response('[Doc](https://example.com/doc)')
       }
 
       return new Response(null, { status: 404 })

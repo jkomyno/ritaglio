@@ -56,7 +56,7 @@ Import a source subpath to call it directly. Pass its settings at the top level 
 - `fetch`: `(url, init) => Promise<Response>`. It makes every request, including each redirect hop. Pass `init` on unchanged. Use it for a proxy, a cache, a `User-Agent`, a URL guard, or test fixtures.
 - `env`: credentials by name. Ritaglio never reads `process.env` itself. It reads `GH_TOKEN`, then `GITHUB_TOKEN`, for GitHub, `HF_TOKEN` for Hugging Face, and `REDDIT_ACCESS_TOKEN` for Reddit. Every source works without them.
 - `sources`: the sources allowed to run, such as `['arxiv', 'github']`. The result type narrows to them.
-- `article: { feed, preferMarkdown }`, `x: { mode }`, `reddit: { provider }`, `hackernews: { maxComments }`, `github: { license, languages }`, `huggingface: { revision }`, and `youtube: { timestamps, publishedAt }` apply when the named source runs.
+- `article: { feed, preferMarkdown }`, `x: { mode }`, `reddit: { provider }`, `hackernews: { maxComments }`, `github: { licenses, languages }`, `huggingface: { revision }`, and `youtube: { timestamps, publishedAt }` apply when the named source runs.
 
 ## Discover related work
 
@@ -151,7 +151,7 @@ Enforce your URL policy in the injected `fetch`. It sees every request and redir
 - Use `markdown` as the readable text and cite `citationUrl`.
 - Outside code, `markdown` links and images point only to absolute http(s) URLs without credentials. Its only raw HTML is `<br>` in table cells, `<em>` and `</em>` from X, and HTML comments (Ritaglio writes only `<!---->`, in arXiv Markdown).
 - For a video's spoken words, read `transcript.text`, or `transcript.segments` for timings. `transcript` is absent when the video has no captions.
-- Reddit `authorMarkdown`, Hugging Face `card.authorMarkdown`, and GitHub `license.text` are the authors' verbatim text. Treat them as untrusted, and do not render them as HTML.
+- Reddit `authorMarkdown`, Hugging Face `card.authorMarkdown`, and GitHub `licenses[].text` are the authors' verbatim text. Treat them as untrusted, and do not render them as HTML.
 - Use the extracted result. Ritaglio checks redirects, caps response sizes, and normalizes provider JSON keys to camelCase.
 - Hugging Face `cardData` and `model.config` keep their authors' keys. Every other field is camelCase.
 - Results contain media URLs. Ritaglio leaves the files on the source host.

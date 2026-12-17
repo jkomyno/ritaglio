@@ -221,10 +221,15 @@ describe('every source keeps raw HTML and unsafe destinations out of its Markdow
     expect(violations(doc.markdown)).toEqual([])
   })
 
-  test('github', async () => {
-    const readme =
-      '<div id="readme" data-path="README.md"><p><a href="javascript:x">bad</a> <img src="data:x"> <span>&lt;b&gt;</span></p>' +
-      '<table><tr><th>K</th></tr><tr><td>one<br>two</td></tr></table></div>'
+  test.each([
+    ['README.md', hostile],
+    ['README', hostile],
+    [
+      'README.rst',
+      '<div id="readme" data-path="README.rst"><p><a href="javascript:x">bad</a> <img src="data:x"> <span>&lt;b&gt;</span></p>' +
+        '<table><tr><th>K</th></tr><tr><td>one<br>two</td></tr></table></div>',
+    ],
+  ])('github %s', async (path, readme) => {
     const doc = await extractGitHub('https://github.com/example/demo', {
       fetch: async (input) => {
         const { pathname } = new URL(input)
@@ -240,14 +245,15 @@ describe('every source keeps raw HTML and unsafe destinations out of its Markdow
           })
         }
 
-        if (pathname === '/repos/example/demo/languages') {
-          return Response.json({})
+        if (pathname === '/repos/example/demo/git/trees/HEAD') {
+          return Response.json({ sha: 'a'.repeat(40), tree: [{ path, mode: '100644', type: 'blob' }] })
         }
 
-        return new Response(pathname.includes('/commits/') ? 'a'.repeat(40) : readme)
+        return pathname === '/repos/example/demo/languages' ? Response.json({}) : new Response(readme)
       },
     })
 
+    expect(doc.readme?.path).toBe(path)
     expect(violations(doc.markdown)).toEqual([])
   })
 

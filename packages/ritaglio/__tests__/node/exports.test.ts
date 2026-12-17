@@ -65,7 +65,9 @@ test('ritaglio/github extracts a repository from snake_case API fields', async (
         return Response.json({ TypeScript: 3 })
       }
 
-      return pathname.includes('/commits/') ? new Response(commit) : new Response(null, { status: 404 })
+      return pathname.endsWith('/git/trees/HEAD')
+        ? Response.json({ sha: commit, tree: [] })
+        : new Response(null, { status: 404 })
     },
   })
 
