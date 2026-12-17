@@ -74,6 +74,8 @@ export function linkProvider(options: ExtractOptions = {}): DiscoveryProvider {
     reddit: options.reddit,
     huggingface: options.huggingface,
     youtube: options.youtube,
+    // Only the README has links, so the other requests would spend the run's budget for nothing.
+    github: { license: false, languages: false },
     sources: options.sources,
     env: options.env,
   }

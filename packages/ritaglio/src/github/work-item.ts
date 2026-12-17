@@ -4,7 +4,8 @@ import { credential } from '../internal/options'
 import { runExtraction } from '../internal/request'
 import { apiClient, GITHUB } from './api'
 import { GitHubError } from './error'
-import { parseComment, parseRepository, parseWorkItem } from './payload'
+import { parseComment, parseWorkItem } from './payload'
+import { parseRepository } from './repository'
 import { matchGitHubWorkItemUrl } from './url'
 
 import type { ExtractionEnvelope } from '../internal/extraction'
@@ -79,7 +80,7 @@ export async function extractGitHubWorkItem(
     const get = apiClient(session, token)
     const { anchor, number } = reference
     const repository = token
-      ? parseRepository(await get('/repos/' + reference.repository, JSON_TYPE, 'repository')).repository
+      ? parseRepository(await get('/repos/' + reference.repository, JSON_TYPE, 'repository')).metadata.repository
       : reference.repository
     const route = reference.kind === 'pullRequest' ? 'pulls' : 'issues'
     const response = await get('/repos/' + repository + '/' + route + '/' + number, JSON_TYPE)

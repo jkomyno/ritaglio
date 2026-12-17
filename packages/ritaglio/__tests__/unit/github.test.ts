@@ -16,7 +16,8 @@ const record = {
 }
 const html =
   '<div id="readme" data-path="docs/Read Me.md"><article><h1>Guide</h1><a class="anchor" href="#guide"></a><p><a href="../src/interface.h#L3">Header</a> <a href="#guide">Top</a> <a href="https://example.org">Website</a></p><p><img alt="figure" src="/figures/test.png"></p><pre><code>[literal](local.md)</code></pre></article></div>'
-const requests = [api, api + '/commits/release%2Fnext', api + '/readme?ref=' + commit]
+const requests = [api, api + '/commits/release%2Fnext', api + '/readme?ref=' + commit, api + '/languages']
+const licenseRequest = api + '/license?ref=' + commit
 
 function fixture(
   requestsSeen: { url: string; authorization: string | null }[],
@@ -37,8 +38,44 @@ function fixture(
       return readme
     }
 
+    if (url === requests[3]) {
+      return Response.json({})
+    }
+
     throw new Error('Unexpected request')
   }
+}
+
+/** A repository with a license file and the given responses for it and for its languages. */
+function licensed(
+  license: Response,
+  languages: Response,
+  urls: string[] = [],
+): NonNullable<ExtractGitHubOptions['fetch']> {
+  const rest = fixture([])
+
+  return async (url, init) => {
+    urls.push(url)
+
+    if (url === api) {
+      return Response.json({ ...record, license: { key: 'other', spdx_id: 'NOASSERTION' } })
+    }
+
+    if (url === licenseRequest) {
+      return license
+    }
+
+    return url === requests[3] ? languages : rest(url, init)
+  }
+}
+
+function licenseFile(path: string, content: string, spdxId: string | null): Response {
+  // GitHub wraps the Base64 at 60 columns.
+  const encoded = Buffer.from(content)
+    .toString('base64')
+    .replaceAll(/(.{60})/g, '$1\n')
+
+  return Response.json({ path, encoding: 'base64', content: encoded, license: { spdx_id: spdxId } })
 }
 
 test.each([undefined, {}, { GH_TOKEN: 'fixture-only' }])(
@@ -75,6 +112,69 @@ test('returns repository metadata for a commit without a README', async () => {
   expect(result.commit).toBe(commit)
   expect(result.readme).toBeUndefined()
   expect(result.markdown).toContain('An example.')
+})
+
+test('reads the license file at the commit and the languages by share', async () => {
+  const content = 'Copyright © 2026 José\n\nPermission is hereby granted, free of charge, to any person.\n'
+  const result = await extractGitHub(repo, {
+    fetch: licensed(
+      licenseFile('LICENCE.md', content, 'MIT'),
+      Response.json({ Shell: 1, 'Objective-C++': 250, TypeScript: 749, Vim_Script: 0 }),
+    ),
+  })
+
+  expect(result.license).toEqual({
+    spdxId: 'MIT',
+    path: 'LICENCE.md',
+    sourceUrl: blob + '/LICENCE.md',
+    text: content,
+  })
+  expect(result.languages).toEqual([
+    { name: 'TypeScript', bytes: 749, percentage: 74.9 },
+    { name: 'Objective-C++', bytes: 250, percentage: 25 },
+    { name: 'Shell', bytes: 1, percentage: 0.1 },
+    { name: 'Vim_Script', bytes: 0, percentage: 0 },
+  ])
+  expect(result.markdown).not.toContain('Permission is hereby granted')
+})
+
+test.each(['NOASSERTION', null])('keeps a license file GitHub cannot identify (%s)', async (spdxId) => {
+  const { license } = await extractGitHub(repo, {
+    fetch: licensed(licenseFile('COPYING', 'Ask first.', spdxId), Response.json({})),
+  })
+
+  expect(license).toEqual({ path: 'COPYING', sourceUrl: blob + '/COPYING', text: 'Ask first.' })
+})
+
+test('returns no license when the file is missing at the commit, and no languages when there is no code', async () => {
+  const result = await extractGitHub(repo, {
+    fetch: licensed(new Response(null, { status: 404 }), Response.json({})),
+  })
+
+  expect(result.license).toBeUndefined()
+  expect(result.languages).toEqual([])
+})
+
+test.each([
+  ['license', Response.json({ path: 'LICENSE', encoding: 'base64', content: '%', license: null }), Response.json({})],
+  ['languages', licenseFile('LICENSE', 'Text.', 'MIT'), Response.json({ TypeScript: '749' })],
+])('rejects malformed %s data', async (_field, license, languages) => {
+  const result = extractGitHub(repo, { fetch: licensed(license, languages) })
+
+  expect(await result.catch((error: unknown) => error)).toMatchObject({ code: 'invalidDocument' })
+})
+
+test('skips the requests the github settings turn off', async () => {
+  const urls: string[] = []
+  const result = await extract(repo, {
+    sources: ['github'],
+    github: { license: false, languages: false },
+    fetch: licensed(new Response(null, { status: 500 }), new Response(null, { status: 500 }), urls),
+  })
+
+  expect(urls).toEqual(requests.slice(0, 3))
+  expect(result).not.toHaveProperty('license')
+  expect(result).not.toHaveProperty('languages')
 })
 
 test('keeps a supplied token on the API origin when a repository moves', async () => {

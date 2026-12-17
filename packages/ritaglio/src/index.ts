@@ -11,7 +11,7 @@ import { matchYouTubeUrl } from './youtube/url'
 import type { ArticleExtraction, ArticleSettings } from './article/index'
 import type { ArxivExtraction, ArxivSettings } from './arxiv/index'
 import type { ErrorCodeTable } from './errors'
-import type { GitHubExtraction, GitHubWorkItemExtraction } from './github/index'
+import type { GitHubExtraction, GitHubSettings, GitHubWorkItemExtraction } from './github/index'
 import type { HackerNewsExtraction, HackerNewsSettings } from './hackernews/index'
 import type { HuggingFaceExtraction, HuggingFaceSettings } from './huggingface/index'
 import type { CommonOptions, SourceId } from './internal/options'
@@ -51,6 +51,7 @@ export interface ClassifyOptions<S extends SourceId = SourceId> {
 export interface ExtractOptions<S extends SourceId = SourceId> extends CommonOptions, ClassifyOptions<S> {
   readonly article?: ArticleSettings | undefined
   readonly arxiv?: ArxivSettings | undefined
+  readonly github?: GitHubSettings | undefined
   readonly x?: XSettings | undefined
   readonly reddit?: RedditSettings | undefined
   readonly hackernews?: HackerNewsSettings | undefined
@@ -158,7 +159,7 @@ const run: { [S in SourceId]: (url: string, options: ExtractOptions) => Promise<
     const { extractGitHub, extractGitHubWorkItem } = await import('./github/index')
     const extractGitHubDocument = matchGitHubWorkItemUrl(url) ? extractGitHubWorkItem : extractGitHub
 
-    return extractGitHubDocument(url, common(options))
+    return extractGitHubDocument(url, { ...common(options), ...options.github })
   },
   hackernews: async (url, options) =>
     (await import('./hackernews/index')).extractHackerNews(url, { ...common(options), ...options.hackernews }),

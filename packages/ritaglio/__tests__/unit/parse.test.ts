@@ -3,6 +3,7 @@ import { parseExtraction } from 'ritaglio/schema'
 import {
   array,
   boolean,
+  entries,
   lazy,
   literal,
   number,
@@ -105,6 +106,17 @@ test('lazy parses a schema that contains itself', () => {
 test('literal accepts only the expected value', () => {
   expect(parse(literal('Listing'), 'Listing')).toEqual({ value: 'Listing' })
   expect(parse(literal('Listing'), 'listing')).toEqual({ issues: [{ message: 'Expected "Listing".' }] })
+})
+
+test('entries keeps every key of a map keyed by data, and reports a failing value with its key', () => {
+  expect(parse(entries(number), JSON.parse('{"C++":1,"__proto__":2}'))).toEqual({
+    value: [
+      ['C++', 1],
+      ['__proto__', 2],
+    ],
+  })
+  expect(parse(entries(number), { C: '1' })).toEqual({ issues: [{ message: 'Expected a number.', path: ['C'] }] })
+  expect(parse(entries(number), []).issues).toBeDefined()
 })
 
 test('optional fails a present malformed value that withDefault would hide, and nullable reads null as absent', () => {

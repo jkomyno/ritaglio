@@ -5,7 +5,7 @@ export const GITHUB: Source = { name: 'GitHub', error: GitHubError }
 
 const MAX_BYTES = 8 * 1024 * 1024
 
-type Resource = 'repository' | 'commit' | 'readme'
+type Resource = 'repository' | 'commit' | 'readme' | 'license' | 'languages'
 
 export function apiClient(
   session: Session,
@@ -26,7 +26,7 @@ export function apiClient(
       reject: (response) => reject(response, resource),
     }
 
-    if (resource === 'readme') {
+    if (resource === 'readme' || resource === 'license') {
       return (await session.readOptional(url, request))?.text
     }
 

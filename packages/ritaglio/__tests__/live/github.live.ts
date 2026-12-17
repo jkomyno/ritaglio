@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { extractGitHub } from 'ritaglio/github'
 
 test.each([
-  ['jkomyno/uniku', 'generation speed and bundle cost'],
+  ['jkomyno/uniku', 'generation speed and bundle size'],
   ['jkomyno/esmwell', 'hard timeouts, dependency resolution'],
 ])(
   'extracts the public README of %s',
@@ -14,6 +14,10 @@ test.each([
     expect(result.canonicalUrl).toBe(url)
     expect(result.readme?.sourceUrl).toStartWith(url + '/blob/' + result.commit + '/')
     expect(result.readme?.markdown).toContain(passage)
+    expect(result.license?.spdxId).toBe('MIT')
+    expect(result.license?.text).toContain('Permission is hereby granted')
+    expect(result.license?.sourceUrl).toStartWith(url + '/blob/' + result.commit + '/')
+    expect(result.languages?.[0]?.name).toBe('TypeScript')
 
     const db = new Database(':memory:')
 

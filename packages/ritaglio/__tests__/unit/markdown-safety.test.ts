@@ -240,6 +240,10 @@ describe('every source keeps raw HTML and unsafe destinations out of its Markdow
           })
         }
 
+        if (pathname === '/repos/example/demo/languages') {
+          return Response.json({})
+        }
+
         return new Response(pathname.includes('/commits/') ? 'a'.repeat(40) : readme)
       },
     })

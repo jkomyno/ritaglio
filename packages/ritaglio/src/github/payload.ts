@@ -1,10 +1,9 @@
 import { parseJson } from '../internal/json'
 import { asRecord } from '../internal/record'
 import { GitHubError } from './error'
-import { matchGitHubWorkItemUrl, repositoryName } from './url'
+import { matchGitHubWorkItemUrl } from './url'
 
 import type { GitHubWorkItemReference } from '../internal/reference'
-import type { GitHubExtraction } from './index'
 import type { GitHubComment, GitHubWorkItemExtraction } from './work-item'
 
 function invalid(field: string): never {
@@ -29,35 +28,6 @@ function author(value: unknown): string | null {
   }
 
   return string(record(value, 'user').login, 'user login')
-}
-
-type RepositoryMetadata = Pick<GitHubExtraction, 'repository' | 'defaultBranch' | 'description' | 'topics' | 'stars'>
-
-export function parseRepository(text?: string): RepositoryMetadata {
-  const item = record(parseJson(text ?? 'null'), 'repository metadata')
-
-  if (item.private === true || item.visibility === 'private' || item.visibility === 'internal') {
-    throw new GitHubError('unavailable', 'Expected a public repository.')
-  }
-
-  if (item.private !== false) {
-    invalid('repository visibility')
-  }
-
-  const repository = string(item.fullName, 'repository name')
-  const defaultBranch = string(item.defaultBranch, 'default branch')
-
-  if (!repositoryName.test(repository) || !defaultBranch || !Array.isArray(item.topics)) {
-    invalid('repository metadata')
-  }
-
-  return {
-    repository,
-    defaultBranch,
-    description: item.description === null ? null : string(item.description, 'repository description'),
-    topics: item.topics.map((topic: unknown) => string(topic, 'repository topic')),
-    stars: integer(item.stargazersCount, 'stargazer count'),
-  }
 }
 
 type WorkItemStatus = Pick<GitHubWorkItemExtraction, 'kind' | 'state'>
