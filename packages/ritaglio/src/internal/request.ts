@@ -308,7 +308,7 @@ function rejection(response: Response, request: ReadRequest, source: Source): Ri
       return new source.error(
         'invalidDocument',
         source.name + ' returned ' + type + ' instead of ' + request.contentTypes.join(' or ') + '.',
-        options,
+        { status, contentType: type },
       )
     }
 

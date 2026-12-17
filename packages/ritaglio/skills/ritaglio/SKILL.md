@@ -140,7 +140,7 @@ export async function readUrl(url: string) {
 }
 ```
 
-`error.toJSON()` returns `{ name, moduleName, code, message, status?, retryAfterMs? }`. `JSON.stringify(error)` calls it, so a serialized error keeps its message.
+`error.toJSON()` returns `{ name, moduleName, code, message, status?, retryAfterMs?, contentType? }`. `JSON.stringify(error)` calls it, so a serialized error keeps its message.
 
 ## Guard untrusted URLs
 

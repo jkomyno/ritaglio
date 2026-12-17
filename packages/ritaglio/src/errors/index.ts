@@ -87,6 +87,8 @@ export interface RitaglioErrorOptions {
   readonly status?: number | undefined
   /** Milliseconds until the provider accepts another request. Only with `rateLimited`. */
   readonly retryAfterMs?: number | undefined
+  /** Media type of a response that was not one the source reads. Only with `invalidDocument`. */
+  readonly contentType?: string | undefined
   readonly cause?: unknown
 }
 
@@ -98,6 +100,7 @@ export interface RitaglioErrorJson<M extends RitaglioModuleName = RitaglioModule
   message: string
   status?: number
   retryAfterMs?: number
+  contentType?: string
 }
 
 /**
@@ -114,12 +117,18 @@ export abstract class RitaglioError<M extends RitaglioModuleName = RitaglioModul
   readonly status: number | undefined
   /** Milliseconds until the provider accepts another request, when it said so. Only with `rateLimited`. */
   readonly retryAfterMs: number | undefined
+  /**
+   * Media type of a successful response that was not one the source reads, lowercase and without parameters, such as
+   * `'application/pdf'`. Only with `invalidDocument`.
+   */
+  readonly contentType: string | undefined
 
   constructor(code: ErrorCodeOf<M>, message: string, options: RitaglioErrorOptions = {}) {
     super(message, 'cause' in options ? { cause: options.cause } : undefined)
     this.code = code
     this.status = options.status
     this.retryAfterMs = options.retryAfterMs
+    this.contentType = options.contentType
   }
 
   toJSON(): RitaglioErrorJson<M> {
@@ -138,6 +147,10 @@ export abstract class RitaglioError<M extends RitaglioModuleName = RitaglioModul
       json.retryAfterMs = this.retryAfterMs
     }
 
+    if (this.contentType !== undefined) {
+      json.contentType = this.contentType
+    }
+
     return json
   }
 }
@@ -148,6 +161,7 @@ export interface RitaglioErrorShape<M extends RitaglioModuleName = RitaglioModul
   readonly code: ErrorCodeOf<M>
   readonly status: number | undefined
   readonly retryAfterMs: number | undefined
+  readonly contentType: string | undefined
   /** The fields above plus `name` and `message`, for logs and tool results. `JSON.stringify` calls it. */
   toJSON(): RitaglioErrorJson<M>
 }

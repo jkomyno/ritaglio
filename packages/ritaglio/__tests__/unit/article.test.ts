@@ -212,10 +212,18 @@ test('rejects unsupported URLs, non-HTML resources and pages without readable co
   expect(
     await failure(
       extractArticle(url, {
-        fetch: async () => new Response('pdf', { headers: { 'content-type': 'application/pdf' } }),
+        fetch: async () => new Response('pdf', { headers: { 'content-type': 'Application/PDF; qs=0.9' } }),
       }),
     ),
-  ).toMatchObject({ code: 'invalidDocument' })
+  ).toMatchObject({ code: 'invalidDocument', status: 200, contentType: 'application/pdf' })
+
+  const serialized = await failure(
+    extractArticle(url, {
+      fetch: async () => new Response('pdf', { headers: { 'content-type': 'application/pdf' } }),
+    }),
+  )
+
+  expect(JSON.parse(JSON.stringify(serialized))).toMatchObject({ contentType: 'application/pdf' })
   expect(
     await failure(
       extractArticle(url, { fetch: async () => html('<body><nav>Links</nav><script>load()</script></body>') }),

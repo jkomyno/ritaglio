@@ -209,30 +209,31 @@ try {
 
 A Ritaglio error has these fields:
 
-| Field          | Type                  | Value                                                                                              |
-| -------------- | --------------------- | -------------------------------------------------------------------------------------------------- |
-| `code`         | `string`              | One of the codes below.                                                                            |
-| `moduleName`   | `RitaglioModuleName`  | The entry that threw it, such as `'ritaglio'`, `'ritaglio/github'`, or `'ritaglio/schema'`.        |
-| `message`      | `string`              | A sentence for logs and people. Do not parse it.                                                   |
-| `status`       | `number \| undefined` | The upstream HTTP status, when a response caused the failure.                                      |
-| `retryAfterMs` | `number \| undefined` | With `rateLimited` only: milliseconds until the provider accepts another request, when it said so. |
-| `cause`        | `unknown`             | The underlying error, such as a network error.                                                     |
+| Field          | Type                  | Value                                                                                                            |
+| -------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `code`         | `string`              | One of the codes below.                                                                                          |
+| `moduleName`   | `RitaglioModuleName`  | The entry that threw it, such as `'ritaglio'`, `'ritaglio/github'`, or `'ritaglio/schema'`.                      |
+| `message`      | `string`              | A sentence for logs and people. Do not parse it.                                                                 |
+| `status`       | `number \| undefined` | The upstream HTTP status, when a response caused the failure.                                                    |
+| `retryAfterMs` | `number \| undefined` | With `rateLimited` only: milliseconds until the provider accepts another request, when it said so.               |
+| `contentType`  | `string \| undefined` | With `invalidDocument` only: the media type of a response the source does not read, such as `'application/pdf'`. |
+| `cause`        | `unknown`             | The underlying error, such as a network error.                                                                   |
 
-`error.toJSON()` returns `{ name, moduleName, code, message, status?, retryAfterMs? }`, so `JSON.stringify(error)` keeps the message. An `ArticleError` adds [`page`](#pages-that-cannot-be-read) when the page described itself. The agent tool below returns it to the model.
+`error.toJSON()` returns `{ name, moduleName, code, message, status?, retryAfterMs?, contentType? }`, so `JSON.stringify(error)` keeps the message. An `ArticleError` adds [`page`](#pages-that-cannot-be-read) when the page described itself. The agent tool below returns it to the model.
 
-| Code                 | Thrown by                          | Meaning                                                                                                                                       | What to do                                                                                 |
-| -------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `invalidUrl`         | router and sources                 | No allowed source accepts the URL. Ritaglio throws before making a request.                                                                   | Report the URL as unsupported or widen `sources`.                                          |
-| `invalidOptions`     | router and sources                 | Invalid options, such as `timeoutMs`, `sources`, `maxComments`, or an empty Hugging Face `revision`. Ritaglio throws before making a request. | Fix the call before retrying.                                                              |
-| `unavailable`        | every source                       | The document does not exist, was removed, or is not public.                                                                                   | Do not retry. Report it.                                                                   |
-| `accessDenied`       | every source                       | The provider refused the request (HTTP 401 or 403).                                                                                           | Pass a token in `env` for GitHub, Hugging Face, or Reddit. Otherwise report it.            |
-| `rateLimited`        | every source                       | The provider asked the caller to slow down (HTTP 429, or a GitHub 403 with rate-limit headers).                                               | Wait `retryAfterMs` when set, otherwise back off, then retry. For GitHub, pass `GH_TOKEN`. |
-| `timeout`            | every source                       | The extraction exceeded `timeoutMs`.                                                                                                          | Retry once, or raise `timeoutMs`.                                                          |
-| `responseTooLarge`   | every source                       | A response exceeded the source's size limit. See [Network rules](#network-rules).                                                             | Do not retry. The limits are fixed.                                                        |
-| `invalidDocument`    | every source and `ritaglio/schema` | The response could not be read as the expected document, or the extracted document failed the caller's schema.                                | For a schema error, inspect `issues`.                                                      |
-| `upstreamFailure`    | every source                       | Any other HTTP failure, an unexpected redirect, a network error, or an error thrown by your `fetch`.                                          | Retry later with backoff. Read `status` and `cause`.                                       |
-| `emptyRepository`    | `ritaglio/github`                  | The repository exists but has no commits.                                                                                                     | Do not retry. Report it.                                                                   |
-| `unsupportedContent` | `ritaglio/x`                       | The root post has no text, media, or article content that Ritaglio can render.                                                                | Do not retry. Report it.                                                                   |
+| Code                 | Thrown by                          | Meaning                                                                                                                                       | What to do                                                                                      |
+| -------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `invalidUrl`         | router and sources                 | No allowed source accepts the URL. Ritaglio throws before making a request.                                                                   | Report the URL as unsupported or widen `sources`.                                               |
+| `invalidOptions`     | router and sources                 | Invalid options, such as `timeoutMs`, `sources`, `maxComments`, or an empty Hugging Face `revision`. Ritaglio throws before making a request. | Fix the call before retrying.                                                                   |
+| `unavailable`        | every source                       | The document does not exist, was removed, or is not public.                                                                                   | Do not retry. Report it.                                                                        |
+| `accessDenied`       | every source                       | The provider refused the request (HTTP 401 or 403).                                                                                           | Pass a token in `env` for GitHub, Hugging Face, or Reddit. Otherwise report it.                 |
+| `rateLimited`        | every source                       | The provider asked the caller to slow down (HTTP 429, or a GitHub 403 with rate-limit headers).                                               | Wait `retryAfterMs` when set, otherwise back off, then retry. For GitHub, pass `GH_TOKEN`.      |
+| `timeout`            | every source                       | The extraction exceeded `timeoutMs`.                                                                                                          | Retry once, or raise `timeoutMs`.                                                               |
+| `responseTooLarge`   | every source                       | A response exceeded the source's size limit. See [Network rules](#network-rules).                                                             | Do not retry. The limits are fixed.                                                             |
+| `invalidDocument`    | every source and `ritaglio/schema` | The response could not be read as the expected document, or the extracted document failed the caller's schema.                                | For a schema error, inspect `issues`. For a response of another media type, read `contentType`. |
+| `upstreamFailure`    | every source                       | Any other HTTP failure, an unexpected redirect, a network error, or an error thrown by your `fetch`.                                          | Retry later with backoff. Read `status` and `cause`.                                            |
+| `emptyRepository`    | `ritaglio/github`                  | The repository exists but has no commits.                                                                                                     | Do not retry. Report it.                                                                        |
+| `unsupportedContent` | `ritaglio/x`                       | The root post has no text, media, or article content that Ritaglio can render.                                                                | Do not retry. Report it.                                                                        |
 
 `isRitaglioError(error, 'ritaglio/github')` narrows `error.code` to GitHub's codes. You can also check `moduleName` after calling `isRitaglioError(error)`. The guard recognizes errors from duplicate copies of Ritaglio.
 
@@ -402,7 +403,7 @@ With the default `feed: 'auto'`, Ritaglio reads an advertised feed when the page
 - A feed entry counts only when its URL matches the requested, redirected, or canonical article URL. A summary-only entry falls back to the page.
 - For a Markdown response, Ritaglio cites the final URL and resolves relative links and images against that URL. Authors and thumbnails may be absent. Ritaglio returns declared links without fetching them.
 - Ritaglio checks the byte order mark first, then the `Content-Type` charset, then the document's HTML or XML encoding declaration.
-- An HTTP 403 throws `accessDenied` with `status: 403`. A PDF response throws `invalidDocument`.
+- An HTTP 403 throws `accessDenied` with `status: 403`. A PDF response throws `invalidDocument` with `contentType: 'application/pdf'`, so a caller can hand the URL to its own PDF reader without a second request to learn the type.
 - An `ArticleError` has a `page` field with the page's `title`, `description`, and `thumbnailUrl` when Ritaglio could not read the article but the publisher still described it. See [pages that cannot be read](#pages-that-cannot-be-read).
 
 #### Pages that cannot be read
