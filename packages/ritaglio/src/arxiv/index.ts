@@ -13,7 +13,27 @@ import type { UrlReferenceOf } from '../internal/reference'
 export { ArxivError, ARXIV_ERROR_CODES, type ArxivErrorCode } from './error'
 export type { ArxivFormula } from './paper'
 
-export interface ExtractArxivOptions extends CommonOptions {}
+/** A form an arXiv paper can be read from. */
+export type ArxivFormat = 'html' | 'pdf' | 'abstract'
+
+/** Settings for `ritaglio/arxiv`. `ExtractOptions` accepts them under `arxiv`. */
+export interface ArxivSettings<F extends ArxivFormat = ArxivFormat> {
+  /**
+   * The formats to try, in order. The first one that can be read is returned. Defaults to
+   * `['html', 'pdf', 'abstract']`. `['pdf']` reads the PDF even when arXiv has an HTML rendering, and a list without
+   * `pdf` never downloads one. The URL's own spelling (`/abs/`, `/html/`, or `/pdf/`) does not choose the format.
+   */
+  readonly formats?: readonly [F, ...F[]] | undefined
+}
+
+export interface ExtractArxivOptions<F extends ArxivFormat = ArxivFormat> extends CommonOptions, ArxivSettings<F> {}
+
+/** A format that was tried before the returned one, and why it could not be used. */
+export interface ArxivSkippedFormat {
+  format: ArxivFormat
+  /** `missing`: arXiv does not offer it. Otherwise the code of the error that reading it raised. */
+  reason: 'missing' | 'invalidDocument' | 'responseTooLarge'
+}
 
 /** The fields every arXiv result carries, whichever format it was read from. */
 export interface ArxivPaper extends ExtractionEnvelope<'arxiv'> {
@@ -24,15 +44,23 @@ export interface ArxivPaper extends ExtractionEnvelope<'arxiv'> {
   pdfUrl: string
   authors: string[]
   abstract: string
+  /** Empty unless `format` is `html`. PDF text does not keep a formula's structure. */
   formulas: ArxivFormula[]
+  /** The formats tried before the returned one, in order. Empty when the first requested format was read. */
+  skipped: ArxivSkippedFormat[]
 }
 
+type ArxivBody =
+  | { format: 'html'; htmlUrl: string; pageCount?: undefined }
+  | { format: 'pdf'; htmlUrl?: undefined; pageCount: number }
+  | { format: 'abstract'; htmlUrl?: undefined; pageCount?: undefined }
+
 /**
- * An arXiv paper. `format` is `html` when the paper has an HTML version, which adds `htmlUrl` and the full text. It is
- * `abstract` otherwise.
+ * An arXiv paper. `format` says what `markdown` holds: `html` is the full text with formulas and adds `htmlUrl`,
+ * `pdf` is the text of each page and adds `pageCount`, and `abstract` is the abstract alone. `F` narrows the type to
+ * the formats that were requested.
  */
-export type ArxivExtraction = ArxivPaper &
-  ({ format: 'html'; htmlUrl: string } | { format: 'abstract'; htmlUrl?: undefined })
+export type ArxivExtraction<F extends ArxivFormat = ArxivFormat> = ArxivPaper & Extract<ArxivBody, { format: F }>
 
 type ArxivReference = UrlReferenceOf<'arxiv'>
 
@@ -121,20 +149,50 @@ const HTML: ReadRequest = {
   maxBytes: 16 * 1024 * 1024,
 }
 
-async function readPaper(reference: ArxivReference, session: Session): Promise<ArxivExtraction> {
-  const landing = (await session.read(reference.abstractUrl, HTML)).text
-  const metadata = readMetadata(landing, reference)
-  const { htmlUrl, title, authors, abstract, pdfUrl, abstractUrl } = metadata
-  const html = htmlUrl ? (await session.readOptional(htmlUrl, HTML))?.text : undefined
-  const header = '# ' + metadataMarkdown(title) + '\n\n' + authors.map(escapeProse).join(' · ')
-  const footer = '[arXiv](<' + abstractUrl + '>) · [PDF](<' + pdfUrl + '>)'
-  const envelope = {
-    source: 'arxiv',
-    canonicalUrl: 'https://arxiv.org/abs/' + metadata.id,
-    citationUrl: abstractUrl,
-  } as const
+const PDF: ReadRequest = {
+  accept: 'application/pdf',
+  contentTypes: ['application/pdf'],
+  maxBytes: 32 * 1024 * 1024,
+}
 
-  if (html !== undefined && htmlUrl) {
+const FORMATS: readonly ArxivFormat[] = ['html', 'pdf', 'abstract']
+
+function isFormat(value: unknown): value is ArxivFormat {
+  return FORMATS.some((format) => format === value)
+}
+
+function requestedFormats(formats: unknown): readonly ArxivFormat[] {
+  if (formats === undefined) {
+    return FORMATS
+  }
+
+  if (
+    !Array.isArray(formats) ||
+    formats.length === 0 ||
+    new Set(formats).size !== formats.length ||
+    !formats.every(isFormat)
+  ) {
+    throw new ArxivError(
+      'invalidOptions',
+      'Expected formats to list each of html, pdf, and abstract at most once, and at least one of them.',
+    )
+  }
+
+  return formats
+}
+
+type Metadata = ReturnType<typeof readMetadata>
+/** What one format contributes to the result. `undefined` when arXiv does not offer the format. */
+type Body = ArxivBody & Pick<ArxivPaper, 'formulas' | 'links' | 'images'> & { body: string }
+
+const readers: { [F in ArxivFormat]: (metadata: Metadata, session: Session) => Promise<Body | undefined> } = {
+  html: async ({ htmlUrl }, session) => {
+    const html = htmlUrl ? (await session.readOptional(htmlUrl, HTML))?.text : undefined
+
+    if (html === undefined || !htmlUrl) {
+      return undefined
+    }
+
     const doc = parseDocument(html, { withStartIndices: true, withEndIndices: true })
     const article = DomUtils.findOne(
       (tag) => tag.name === 'article' && (tag.attribs.class ?? '').split(/\s+/).includes('ltx_document'),
@@ -145,40 +203,120 @@ async function readPaper(reference: ArxivReference, session: Session): Promise<A
       throw new ArxivError('invalidDocument', 'arXiv HTML has no paper article.')
     }
 
-    const body = renderPaper(article, html, htmlUrl)
+    const { markdown, ...rest } = renderPaper(article, html, htmlUrl)
 
-    if (!body.markdown) {
+    if (!markdown) {
       throw new ArxivError('invalidDocument', 'arXiv returned an empty article.')
     }
 
-    return {
-      ...envelope,
-      ...metadata,
-      ...body,
-      htmlUrl,
-      format: 'html',
-      markdown: [header, body.markdown, footer].join('\n\n') + '\n',
-    }
-  }
+    return { format: 'html', htmlUrl, body: markdown, ...rest }
+  },
+  pdf: async ({ pdfUrl, abstract }, session) => {
+    const { bytes } = await session.readBytes(pdfUrl, PDF)
+    const { readPdf } = await import('./pdf')
+    const { pageCount, markdown } = await readPdf(bytes)
 
-  return {
-    ...envelope,
-    ...metadata,
-    htmlUrl: undefined,
+    return {
+      format: 'pdf',
+      pageCount,
+      body: '## Abstract\n\n' + metadataMarkdown(abstract) + '\n\n' + markdown,
+      formulas: [],
+      links: [],
+      images: [],
+    }
+  },
+  abstract: async ({ abstract }) => ({
     format: 'abstract',
+    body: '## Abstract\n\n' + metadataMarkdown(abstract),
     formulas: [],
     links: [],
     images: [],
-    markdown: [header, '## Abstract', metadataMarkdown(abstract), footer].join('\n\n') + '\n',
+  }),
+}
+
+/** Why a failed format gives way to the next one. Any other failure ends the extraction. */
+function skipReason(error: unknown): ArxivSkippedFormat['reason'] | undefined {
+  if (!(error instanceof ArxivError)) {
+    return undefined
   }
+
+  // A missing PDF is reported the way a missing HTML rendering is.
+  return error.code === 'unavailable'
+    ? 'missing'
+    : error.code === 'invalidDocument' || error.code === 'responseTooLarge'
+      ? error.code
+      : undefined
+}
+
+async function readPaper(
+  reference: ArxivReference,
+  formats: readonly ArxivFormat[],
+  session: Session,
+): Promise<ArxivExtraction> {
+  const landing = (await session.read(reference.abstractUrl, HTML)).text
+  const metadata = readMetadata(landing, reference)
+  const { htmlUrl: _advertised, ...paper } = metadata
+  const header = '# ' + metadataMarkdown(paper.title) + '\n\n' + paper.authors.map(escapeProse).join(' · ')
+  const footer = '[arXiv](<' + paper.abstractUrl + '>) · [PDF](<' + paper.pdfUrl + '>)'
+  const skipped: ArxivSkippedFormat[] = []
+
+  let last: unknown
+
+  for (const format of formats) {
+    try {
+      // eslint-disable-next-line no-await-in-loop -- A format is read only after the one before it failed.
+      const read = await readers[format](metadata, session)
+
+      if (read) {
+        const { body, ...rest } = read
+
+        return {
+          source: 'arxiv',
+          canonicalUrl: 'https://arxiv.org/abs/' + paper.id,
+          citationUrl: paper.abstractUrl,
+          ...paper,
+          ...rest,
+          skipped,
+          markdown: [header, body, footer].join('\n\n') + '\n',
+        }
+      }
+
+      skipped.push({ format, reason: 'missing' })
+    } catch (error) {
+      const reason = session.signal.aborted ? undefined : skipReason(error)
+
+      if (!reason) {
+        throw error
+      }
+
+      skipped.push({ format, reason })
+      last = error
+    }
+  }
+
+  throw new ArxivError(
+    'unavailable',
+    'arXiv has no requested format of this paper that can be read: ' +
+      skipped.map((skip) => skip.format + ' (' + skip.reason + ')').join(', ') +
+      '.',
+    { cause: last },
+  )
 }
 
 /**
- * Extracts a versioned arXiv paper as Markdown from its HTML rendering, or its abstract when arXiv offers only PDF.
+ * Extracts a versioned arXiv paper as Markdown. It tries each of `formats` in order and returns the first that can be
+ * read: by default the HTML rendering, then the PDF, then the abstract. A format gives way to the next when arXiv does
+ * not offer it, when it cannot be read, or when it is too large. Any other failure, such as a rate limit, is thrown.
  *
- * @throws {ArxivError} With a code from `ARXIV_ERROR_CODES`: `invalidUrl` before any request, `unavailable` for a
- * missing paper or version, or a shared transport code.
+ * @throws {ArxivError} With a code from `ARXIV_ERROR_CODES`: `invalidUrl` or `invalidOptions` before any request,
+ * `unavailable` for a missing paper or version or when none of `formats` can be read, or a shared transport code.
  */
+export function extractArxiv<const F extends ArxivFormat>(
+  url: string,
+  options: ExtractArxivOptions<F> & { readonly formats: readonly [F, ...F[]] },
+): Promise<ArxivExtraction<F>>
+export function extractArxiv(url: string, options?: ExtractArxivOptions): Promise<ArxivExtraction>
+
 export async function extractArxiv(url: string, options: ExtractArxivOptions = {}): Promise<ArxivExtraction> {
   const reference = matchArxivUrl(url)
 
@@ -186,5 +324,7 @@ export async function extractArxiv(url: string, options: ExtractArxivOptions = {
     throw new ArxivError('invalidUrl', 'Expected an HTTPS arXiv abstract, PDF, or HTML paper URL.')
   }
 
-  return runExtraction(ARXIV, options, async (session) => readPaper(reference, session))
+  const formats = requestedFormats(options.formats)
+
+  return runExtraction(ARXIV, options, async (session) => readPaper(reference, formats, session))
 }

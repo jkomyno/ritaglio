@@ -71,3 +71,22 @@ test.each(papers)(
   },
   30000,
 )
+
+test('reads a paper without an HTML rendering from its PDF', async () => {
+  const paper = await extractArxiv('https://arxiv.org/abs/hep-th/9711200v3', { timeoutMs: 30000 })
+
+  expect(paper).toMatchObject({
+    format: 'pdf',
+    pageCount: 22,
+    title: 'The Large N Limit of Superconformal Field Theories and Supergravity',
+    skipped: [{ format: 'html', reason: 'missing' }],
+  })
+  expect(paper.markdown).toContain('<!-- page 22 -->')
+  expect(paper.markdown).toContain('Anti-deSitter spacetimes')
+}, 30000)
+
+test('reads the PDF of a paper that has an HTML rendering on request', async () => {
+  const paper = await extractArxiv('https://arxiv.org/abs/2506.11992v1', { formats: ['pdf'], timeoutMs: 30000 })
+
+  expect(paper).toMatchObject({ format: 'pdf', pageCount: 19, skipped: [] })
+}, 30000)

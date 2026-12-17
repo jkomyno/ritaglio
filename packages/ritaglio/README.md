@@ -326,7 +326,7 @@ const doc = await extract('https://example.org/', { fetch: publicFetch })
 Ritaglio limits the URLs and raw HTML it emits outside code spans and blocks.
 
 - Every link and image destination is an absolute `http://` or `https://` URL without a user name or password.
-- The only raw HTML is `<br>` inside table cells (articles, GitHub, Hugging Face), `<em>` and `</em>` where X italic and bold overlap, and HTML comments. The only comment Ritaglio writes is the empty `<!---->`, which arXiv Markdown uses to separate adjacent runs of text.
+- The only raw HTML is `<br>` inside table cells (articles, GitHub, Hugging Face), `<em>` and `</em>` where X italic and bold overlap, and HTML comments. Ritaglio writes two comments, both in arXiv Markdown: the empty `<!---->`, which separates adjacent runs of text, and `<!-- page 3 -->`, which marks the start of a PDF page.
 
 Ritaglio escapes or converts author HTML and drops URL schemes such as `javascript:` from Markdown links. It keeps verbatim input in Reddit's `authorMarkdown` and Hugging Face's `card.authorMarkdown`. Treat those fields as untrusted input. Ritaglio escapes YouTube descriptions and transcripts as plain text.
 
@@ -620,24 +620,48 @@ if (paper.format === 'html') {
   const equation = paper.formulas.find((formula) => formula.display)
 
   console.log(equation?.markdownTex, equation?.sourceUrl)
+} else if (paper.format === 'pdf') {
+  console.log(paper.pageCount, paper.markdown)
 } else {
   console.log(paper.abstract, paper.pdfUrl)
 }
 ```
 
-Abstract, HTML, and PDF URLs read the same paper. A URL with a version stays pinned to it, and a URL without one reads the latest version.
+Ritaglio reads the paper from the first format that works: arXiv's HTML rendering, then the PDF, then the abstract. `formats` changes the order or leaves formats out.
 
-| Field         | Type                   | Value                                                                                                                                       |
-| ------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`      | `'html' \| 'abstract'` | `'html'` when arXiv has an HTML rendering. Otherwise `markdown` holds the abstract only.                                                    |
-| `id`          | `string`               | Without the version, such as `2506.11992`.                                                                                                  |
-| `version`     | `number`               | The version read.                                                                                                                           |
-| `abstractUrl` | `string`               | The versioned abstract page. Equal to `citationUrl`.                                                                                        |
-| `pdfUrl`      | `string`               | The versioned PDF, for a PDF processor.                                                                                                     |
-| `htmlUrl`     | `string`               | `format: 'html'` only.                                                                                                                      |
-| `authors`     | `string[]`             |                                                                                                                                             |
-| `abstract`    | `string`               | As arXiv's metadata gives it, with TeX.                                                                                                     |
-| `formulas`    | `ArxivFormula[]`       | Each has `mathml`, the author's `tex` when available, `markdownTex`, `display`, `sourceUrl`, and `section`. Empty for `format: 'abstract'`. |
+```ts
+import { extract } from 'ritaglio'
+import { extractArxiv } from 'ritaglio/arxiv'
+
+// Read the PDF even when arXiv has an HTML rendering. The result is typed as `format: 'pdf'`.
+const fromPdf = await extractArxiv('https://arxiv.org/abs/2506.11992', { formats: ['pdf'] })
+
+// Never download a PDF.
+const light = await extractArxiv('https://arxiv.org/abs/2506.11992', { formats: ['html', 'abstract'] })
+
+// Through the router.
+const routed = await extract('https://arxiv.org/abs/2506.11992', { arxiv: { formats: ['pdf'] } })
+```
+
+Abstract, HTML, and PDF URLs read the same paper, and the URL's spelling does not choose the format. A URL with a version stays pinned to it, and a URL without one reads the latest version.
+
+| Option    | Type                                | Value                                                                                       |
+| --------- | ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `formats` | `('html' \| 'pdf' \| 'abstract')[]` | The formats to try, in order, each at most once. Defaults to `['html', 'pdf', 'abstract']`. |
+
+| Field         | Type                            | Value                                                                                                                                          |
+| ------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`      | `'html' \| 'pdf' \| 'abstract'` | What `markdown` holds: the full text with formulas, the text of each PDF page, or the abstract alone.                                          |
+| `skipped`     | `ArxivSkippedFormat[]`          | Each format tried before the returned one, with a `reason`: `'missing'`, `'invalidDocument'`, or `'responseTooLarge'`.                         |
+| `id`          | `string`                        | Without the version, such as `2506.11992`.                                                                                                     |
+| `version`     | `number`                        | The version read.                                                                                                                              |
+| `abstractUrl` | `string`                        | The versioned abstract page. Equal to `citationUrl`.                                                                                           |
+| `pdfUrl`      | `string`                        | The versioned PDF.                                                                                                                             |
+| `htmlUrl`     | `string`                        | `format: 'html'` only.                                                                                                                         |
+| `pageCount`   | `number`                        | `format: 'pdf'` only. The number of pages in the PDF.                                                                                          |
+| `authors`     | `string[]`                      |                                                                                                                                                |
+| `abstract`    | `string`                        | As arXiv's metadata gives it, with TeX.                                                                                                        |
+| `formulas`    | `ArxivFormula[]`                | Each has `mathml`, the author's `tex` when available, `markdownTex`, `display`, `sourceUrl`, and `section`. Empty unless `format` is `'html'`. |
 
 `canonicalUrl` is the unversioned abstract page. Use a math-aware Markdown renderer for `markdown`. To render one equation, pass `formula.markdownTex` to `katex.renderToString` with `{ displayMode: formula.display }`.
 
@@ -647,7 +671,11 @@ Abstract, HTML, and PDF URLs read the same paper. A URL with a version stays pin
 - A formula's `sourceUrl` points to the equation, or to its section when arXiv gives the equation no ID.
 - `formula.tex` keeps the author's notation. For commands a paper defines, such as `\lfp`, Ritaglio reads the operator from arXiv's presentation MathML.
 - When Ritaglio cannot convert an equation, `markdown` links to the original and `markdownTex` is absent.
-- When the advertised HTML returns 404 or 410, `format` is `'abstract'`.
+- A format gives way to the next one when arXiv does not offer it, when it cannot be read, or when it is over the size limit. Any other failure, such as `rateLimited` or `timeout`, is thrown at once.
+- When none of `formats` can be read, the call throws `unavailable`. Its message names each format and reason, and `cause` is the last failure. The default list always ends with the abstract, so it does not throw this way.
+- For `format: 'pdf'`, `markdown` holds the abstract and then the text of each page after a `<!-- page 3 -->` comment. Pages without text are left out. PDF text does not keep the structure of formulas, headings, or tables.
+- Ritaglio reads the first 500 pages of a PDF. A PDF without any text, such as a scan, counts as unreadable.
+- The PDF is read with [unpdf](https://github.com/unjs/unpdf), which is imported only when a PDF is read. Parsing a large PDF takes time, so raise `timeoutMs` when you force `pdf`.
 
 </details>
 
@@ -870,7 +898,7 @@ All sources share the following request rules.
 - Requests send `User-Agent: ritaglio (+https://github.com/jkomyno/ritaglio)` and `credentials: 'omit'`.
 - Ritaglio follows up to five redirects in its own loop, through your `fetch`. Articles follow redirects to any origin. Every other source stays on the provider's origin, so a token never leaves it. A sixth redirect, a non-http(s) destination, or a destination with a user name or password throws `upstreamFailure`.
 - Every request is a `GET`, except YouTube's player request, a `POST` with a JSON body. Your `fetch` receives the method and the body in `init`.
-- Size limits per downloaded document: 2 MiB for X and Reddit, 4 MiB for Hacker News and YouTube's player response, 8 MiB for articles and GitHub, 12 MiB for Hugging Face, and 16 MiB for arXiv and YouTube captions. An oversized `Content-Length` fails before the body is read.
+- Size limits per downloaded document: 2 MiB for X and Reddit, 4 MiB for Hacker News and YouTube's player response, 8 MiB for articles and GitHub, 12 MiB for Hugging Face, 16 MiB for arXiv pages and YouTube captions, and 32 MiB for an arXiv PDF. An oversized `Content-Length` fails before the body is read.
 - When an extraction settles, Ritaglio aborts its requests still in flight, and the deadline applies even to a `fetch` that ignores `init.signal`.
 - Ritaglio returns media URLs. It does not download images or videos.
 
