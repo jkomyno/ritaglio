@@ -1,5 +1,11 @@
 # ritaglio
 
+## 0.5.0
+
+### Minor Changes
+
+- 29d837e: An `invalidDocument` error thrown for a response of an unsupported media type has a new `contentType` field, such as `'application/pdf'`, lowercase and without parameters. A caller that reads PDFs itself can branch on it without a second request to learn the type. `error.toJSON()` includes `contentType` when it is set.
+
 ## 0.4.0
 
 ### Minor Changes
