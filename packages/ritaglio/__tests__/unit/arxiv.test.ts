@@ -398,3 +398,61 @@ test('renders MathML algorithm symbols and preserves equation-table display mode
     { tex: 'x', display: false },
   ])
 })
+
+const equationCell = (tex: string) => '<td class="ltx_eqn_cell"><math alttext="' + tex + '"></math></td>'
+
+test('joins the cells of an equation row into one formula with its number', async () => {
+  const pad = '<td class="ltx_eqn_cell ltx_eqn_center_padleft"></td>\n'
+  const number = '<td class="ltx_eqn_cell ltx_eqn_eqno"><span class="ltx_tag ltx_tag_equation">(3.1)</span></td>'
+  const row = (cells: string) => '<tr class="ltx_equation ltx_eqn_row">' + pad + cells + '</tr>'
+  const article =
+    '<article class="ltx_document"><table>' +
+    row(equationCell('a') + '\n' + equationCell('= b') + '\n' + number) +
+    row(equationCell('= c')) +
+    '</table></article>'
+  const paper = await extractArxiv(abstractUrl, {
+    fetch: async (url) => html(url === abstractUrl ? meta + link : article),
+  })
+
+  expect(renderMarkdownMath(paper.markdown)).toEqual([
+    { tex: 'a = b \\tag{3.1}', display: true },
+    { tex: '= c', display: true },
+  ])
+  expect(paper.markdown).not.toMatch(/^ +\(3\.1\)/m)
+})
+
+const itemTag = (label: string) => '<span class="ltx_tag ltx_tag_item">' + label + '</span>\n'
+
+test('gives a list item one marker and keeps its paragraphs and nested list inside it', async () => {
+  const article =
+    '<article class="ltx_document"><ul>' +
+    `<li>${itemTag('•')}<div><p>First.</p><p>More.</p></div><ul><li>${itemTag('–')}<p>Nested.</p></li></ul></li>` +
+    `<li>${itemTag('(a)')}<p>Labeled.</p></li></ul></article>`
+  const paper = await extractArxiv(abstractUrl, {
+    fetch: async (url) => html(url === abstractUrl ? meta + link : article),
+  })
+
+  expect(paper.markdown).toContain('- First.\n\n  More.\n\n  - Nested.\n- (a)')
+})
+
+test('falls back when the HTML only points to an attached PDF', async () => {
+  const article =
+    '<article class="ltx_document"><p>See pages 1-last of <a href="https://0_main.pdf">0_main.pdf</a></p></article>'
+  const paper = await extractArxiv(abstractUrl, {
+    formats: ['html', 'abstract'],
+    fetch: async (url) => html(url === abstractUrl ? meta + link : article),
+  })
+
+  expect(paper).toMatchObject({ format: 'abstract', skipped: [{ format: 'html', reason: 'invalidDocument' }] })
+})
+
+test('turns a footnote into a Markdown footnote', async () => {
+  const note =
+    '<span class="ltx_note ltx_role_footnote"><sup class="ltx_note_mark">1</sup><span class="ltx_note_outer"><span class="ltx_note_content"><sup class="ltx_note_mark">1</sup><span class="ltx_tag ltx_tag_note">1</span> Why they <a href="#S1">grow</a>.</span></span></span>'
+  const article = '<article class="ltx_document"><p>Small gradients' + note + '. Next.</p><p>End.</p></article>'
+  const paper = await extractArxiv(abstractUrl, {
+    fetch: async (url) => html(url === abstractUrl ? meta + link : article),
+  })
+
+  expect(paper.markdown).toContain('Small gradients[^1]. Next.\n\nEnd.\n\n[^1]: Why they [grow](<' + htmlUrl + '#S1>).')
+})

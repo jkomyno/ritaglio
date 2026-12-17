@@ -75,6 +75,32 @@ export function escapeProse(value: string): string {
   return escapeMarkdown(value).replaceAll('$', '&#36;')
 }
 
+/** Puts `marker` before `content` and indents the later lines, so they stay part of the list item or footnote. */
+function hanging(marker: string, content: string, indent: number = marker.length): string {
+  return marker + content.replace(/\n(?=[^\n])/g, '\n' + ' '.repeat(indent))
+}
+
+/** A footnote's number, which arXiv repeats inside the note. */
+function isNoteMark(node: Child): boolean {
+  return node.type === ElementType.Tag && /(?:^|\s)ltx_(?:note_mark|tag_note)(?:\s|$)/.test(node.attribs.class ?? '')
+}
+
+/**
+ * Renders one row of an equation. arXiv puts each side of an aligned formula, and the equation number, in its own cell.
+ * They make one block, with the number as `\tag`.
+ */
+function equationRow(cells: string): string {
+  const parts = cells.trim().split(/\n\s*\n/)
+  const number = /^\(([\w.]+)\)$/.exec(parts.at(-1) ?? '')?.[1]
+  const sides = (number ? parts.slice(0, -1) : parts).map((part) => /^\$\$\n([^]+)\n\$\$$/.exec(part)?.[1])
+
+  if (sides.length === 0 || sides.includes(undefined)) {
+    return '\n\n' + cells.trim() + '\n\n'
+  }
+
+  return '\n\n$$\n' + sides.join(' ') + (number ? ' \\tag{' + number + '}' : '') + '\n$$\n\n'
+}
+
 export function renderPaper(
   article: Element,
   html: string,
@@ -83,6 +109,7 @@ export function renderPaper(
   const formulas: ArxivFormula[] = []
   const links = new Set<string>()
   const images = new Set<string>()
+  const footnotes: string[] = []
 
   function render(node: Child, section?: string, equationCell = false): string {
     if (node.type === ElementType.Text) {
@@ -99,9 +126,23 @@ export function renderPaper(
     if (
       ['nav', 'footer', 'script', 'style', 'button', 'svg'].includes(tag) ||
       classes.includes('ltx_authors') ||
-      classes.includes('ltx_title_document')
+      classes.includes('ltx_title_document') ||
+      // Markdown has its own marker for these. Any other label, such as `(a)`, stays.
+      (classes.includes('ltx_tag_item') && /^(?:[•–∗*·-]|\d+\.)$/.test(DomUtils.textContent(node).trim()))
     ) {
       return ''
+    }
+
+    if (classes.includes('ltx_role_footnote')) {
+      const note = DomUtils.findOne((item) => item.attribs.class === 'ltx_note_content', node.children)
+
+      if (note) {
+        const number = footnotes.push('')
+        const content = note.children.filter((child) => !isNoteMark(child)).map((child) => render(child, section))
+
+        footnotes[number - 1] = hanging('[^' + number + ']: ', content.join('').trim(), 4)
+        return '[^' + number + ']'
+      }
     }
 
     if (tag === 'section' && attrs.id) {
@@ -172,7 +213,9 @@ export function renderPaper(
       const marker = tag === 'ol' ? '1. ' : '- '
       const items = node.children.filter((child) => child.type === ElementType.Tag && child.name === 'li')
 
-      return '\n\n' + items.map((child) => marker + render(child, section, equationCell).trim()).join('\n') + '\n\n'
+      return (
+        '\n\n' + items.map((child) => hanging(marker, render(child, section, equationCell).trim())).join('\n') + '\n\n'
+      )
     }
 
     const joiner = new InlineJoiner()
@@ -222,6 +265,14 @@ export function renderPaper(
       return '*' + inner + '*'
     }
 
+    if (classes.includes('ltx_eqn_row')) {
+      return equationRow(inner)
+    }
+
+    if (classes.includes('ltx_eqn_cell')) {
+      return '\n\n' + inner.trim() + '\n\n'
+    }
+
     if (tag === 'td' || tag === 'th') {
       return ' ' + inner + ' '
     }
@@ -233,7 +284,8 @@ export function renderPaper(
     return inner
   }
 
-  const markdown = render(article)
+  const markdown = [render(article), ...footnotes]
+    .join('\n\n')
     .replace(/\n(?:[ \t]*\n){2,}/g, '\n\n')
     .trim()
 
