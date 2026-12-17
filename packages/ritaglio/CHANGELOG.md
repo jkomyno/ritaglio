@@ -1,5 +1,16 @@
 # ritaglio
 
+## 0.4.0
+
+### Minor Changes
+
+- a0ad3e7: `ArticleError` has a new `page` field with the page's `title`, `description`, and `thumbnailUrl`. It is set when a request is refused with HTTP 401, 402, or 403 and the response still declares Open Graph or Twitter card tags, and when a page has no readable body. A caller can label a paywalled link without a second request. `error.toJSON()` includes `page` when it is set.
+- 5415940: `extractArxiv` now reads the PDF of a paper that has no HTML rendering, and returns the abstract alone only when the PDF cannot be read either. Before, such a paper returned its abstract. A PDF result has `format: 'pdf'`, a `pageCount`, and the text of each page after a `<!-- page N -->` comment.
+
+  The new `formats` option lists the formats to try, in order. `formats: ['pdf']` reads the PDF even when arXiv has HTML, and `formats: ['html', 'abstract']` keeps the earlier behavior, with one difference: an HTML rendering that cannot be read now falls back to the abstract. `extract` accepts the option under `arxiv`. Every result lists the formats it tried first in `skipped`.
+
+  The PDF is read with `unpdf`, a new dependency that is imported only when a PDF is read.
+
 ## 0.3.0
 
 ### Minor Changes
