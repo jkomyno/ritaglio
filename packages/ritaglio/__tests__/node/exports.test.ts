@@ -61,10 +61,17 @@ test('ritaglio/github extracts a repository from snake_case API fields', async (
         })
       }
 
-      return pathname.includes('/commits/') ? new Response(commit) : new Response(null, { status: 404 })
+      if (pathname === '/repos/example/demo/languages') {
+        return Response.json({ TypeScript: 3 })
+      }
+
+      return pathname.endsWith('/git/trees/HEAD')
+        ? Response.json({ sha: commit, tree: [] })
+        : new Response(null, { status: 404 })
     },
   })
 
+  assert.deepEqual(result.languages, [{ name: 'TypeScript', bytes: 3, percentage: 100 }])
   assert.equal(result.repository, 'example/demo')
   assert.equal(result.defaultBranch, 'main')
   assert.equal(result.stars, 3)

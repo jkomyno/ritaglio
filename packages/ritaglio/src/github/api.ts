@@ -5,7 +5,7 @@ export const GITHUB: Source = { name: 'GitHub', error: GitHubError }
 
 const MAX_BYTES = 8 * 1024 * 1024
 
-type Resource = 'repository' | 'commit' | 'readme'
+type Resource = 'repository' | 'root' | 'readme' | 'languages'
 
 export function apiClient(
   session: Session,
@@ -34,6 +34,14 @@ export function apiClient(
   }
 }
 
+/**
+ * Reads files from GitHub's raw host, which does not count against the API rate limit. It never sends the token, since
+ * public files do not need it.
+ */
+export function rawClient(session: Session): (url: string) => Promise<string> {
+  return async (url) => (await session.read(url, { accept: '*/*', maxBytes: MAX_BYTES })).text
+}
+
 function reject(response: Response, resource?: Resource): GitHubError | undefined {
   const { status, headers } = response
 
@@ -41,7 +49,7 @@ function reject(response: Response, resource?: Resource): GitHubError | undefine
     return new GitHubError('unavailable', 'The public repository or its default branch is unavailable.', { status })
   }
 
-  if (resource === 'commit' && status === 409) {
+  if (resource === 'root' && status === 409) {
     return new GitHubError('emptyRepository', 'The repository has no commits.', { status })
   }
 

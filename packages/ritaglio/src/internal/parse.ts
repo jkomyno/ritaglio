@@ -132,6 +132,32 @@ export function object<Shape extends Record<string, Schema<unknown>>>(
   })
 }
 
+/** The entries of a plain object keyed by data, such as byte counts by language. A failing value fails the object. */
+export function entries<Parsed>(item: Schema<Parsed>): Schema<[key: string, value: Parsed][]> {
+  return schema((value) => {
+    const record = asRecord(value)
+
+    if (!record) {
+      return fail('Expected an object.')
+    }
+
+    const issues: ParseIssue[] = []
+    const parsed: [string, Parsed][] = []
+
+    for (const [key, entry] of Object.entries(record)) {
+      const result = item['~standard'].validate(entry)
+
+      if (result.issues) {
+        issues.push(...result.issues.map(({ message, path = [] }) => ({ message, path: [key, ...path] })))
+      } else {
+        parsed.push([key, result.value])
+      }
+    }
+
+    return issues.length > 0 ? { issues } : { value: parsed }
+  })
+}
+
 /**
  * A field that may be absent. `undefined` is absent, but any value that is present must parse: unlike {@link withDefault},
  * a malformed value fails instead of passing as absent.

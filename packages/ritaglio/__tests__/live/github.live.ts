@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { extractGitHub } from 'ritaglio/github'
 
 test.each([
-  ['jkomyno/uniku', 'generation speed and bundle cost'],
+  ['jkomyno/uniku', 'generation speed and bundle size'],
   ['jkomyno/esmwell', 'hard timeouts, dependency resolution'],
 ])(
   'extracts the public README of %s',
@@ -14,6 +14,14 @@ test.each([
     expect(result.canonicalUrl).toBe(url)
     expect(result.readme?.sourceUrl).toStartWith(url + '/blob/' + result.commit + '/')
     expect(result.readme?.markdown).toContain(passage)
+
+    // GitHub does not document that a tree listing for a ref reports the commit. This endpoint accepts only commits.
+    const commit = await fetch('https://api.github.com/repos/' + repo + '/git/commits/' + result.commit)
+
+    expect(commit.status).toBe(200)
+    expect(result.licenseId).toBe('MIT')
+    expect(result.licenses?.[0]?.text).toContain('Permission is hereby granted')
+    expect(result.languages?.[0]?.name).toBe('TypeScript')
 
     const db = new Database(':memory:')
 
