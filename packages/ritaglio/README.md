@@ -218,7 +218,7 @@ A Ritaglio error has these fields:
 | `retryAfterMs` | `number \| undefined` | With `rateLimited` only: milliseconds until the provider accepts another request, when it said so. |
 | `cause`        | `unknown`             | The underlying error, such as a network error.                                                     |
 
-`error.toJSON()` returns `{ name, moduleName, code, message, status?, retryAfterMs? }`, so `JSON.stringify(error)` keeps the message. The agent tool below returns it to the model.
+`error.toJSON()` returns `{ name, moduleName, code, message, status?, retryAfterMs? }`, so `JSON.stringify(error)` keeps the message. An `ArticleError` adds [`page`](#pages-that-cannot-be-read) when the page described itself. The agent tool below returns it to the model.
 
 | Code                 | Thrown by                          | Meaning                                                                                                                                       | What to do                                                                                 |
 | -------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -403,6 +403,28 @@ With the default `feed: 'auto'`, Ritaglio reads an advertised feed when the page
 - For a Markdown response, Ritaglio cites the final URL and resolves relative links and images against that URL. Authors and thumbnails may be absent. Ritaglio returns declared links without fetching them.
 - Ritaglio checks the byte order mark first, then the `Content-Type` charset, then the document's HTML or XML encoding declaration.
 - An HTTP 403 throws `accessDenied` with `status: 403`. A PDF response throws `invalidDocument`.
+- An `ArticleError` has a `page` field with the page's `title`, `description`, and `thumbnailUrl` when Ritaglio could not read the article but the publisher still described it. See [pages that cannot be read](#pages-that-cannot-be-read).
+
+#### Pages that cannot be read
+
+A paywalled or login-only article often answers HTTP 401, 402, or 403 with a page that still declares its title and preview image. Ritaglio keeps them on the error, so you can show the link as more than a bare URL:
+
+```ts
+import { ArticleError, extractArticle } from 'ritaglio/article'
+
+try {
+  await extractArticle('https://example.org/subscribers-only')
+} catch (error) {
+  if (error instanceof ArticleError && error.page) {
+    console.log(error.code, error.page.title, error.page.thumbnailUrl)
+  }
+}
+```
+
+- For a refused request, `page` comes only from the Open Graph and Twitter card tags in the first 512 KiB of the response. Ritaglio ignores `<title>` there, because a block or challenge page names the block in it. A refused page without those tags leaves `page` undefined.
+- For a page without a readable body, which throws `invalidDocument`, `page` holds the title, description, and image that a successful read would have returned.
+- Every other failure leaves `page` undefined. `error.toJSON()` includes `page` when it is set.
+- Without `instanceof`, check `isRitaglioError(error, 'ritaglio/article') && 'page' in error`.
 
 To identify your own fetcher to publishers, replace the `User-Agent` and keep the rest of `init`:
 

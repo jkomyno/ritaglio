@@ -223,6 +223,94 @@ test('rejects unsupported URLs, non-HTML resources and pages without readable co
   ).toMatchObject({ code: 'invalidDocument' })
 })
 
+const card =
+  '<meta property="og:title" content="A paid story"><meta name="twitter:description" content="What it is about.">' +
+  '<meta property="og:image" content="/cover.png">'
+const refusal = (status: number, body: string | null) =>
+  new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8' } })
+
+test.each([401, 402, 403])('keeps the preview card of a page that answers HTTP %i', async (status) => {
+  const error = await failure(
+    extractArticle(url, { fetch: async () => refusal(status, page('<p>Subscribe.</p>', card)) }),
+  )
+
+  expect(error).toMatchObject({
+    name: 'ArticleError',
+    code: status === 402 ? 'upstreamFailure' : 'accessDenied',
+    status,
+    page: {
+      title: 'A paid story',
+      description: 'What it is about.',
+      thumbnailUrl: 'https://example.org/cover.png',
+    },
+  })
+  expect(JSON.parse(JSON.stringify(error))).toMatchObject({ status, page: { title: 'A paid story' } })
+})
+
+test.each([
+  ['a block page with only a title', 403, page('<p>Checking your browser.</p>')],
+  ['a response without a body', 403, null],
+  ['a missing page that declares a card', 404, page('<p>Not found.</p>', card)],
+  ['a server error that declares a card', 503, page('<p>Down.</p>', card)],
+] as const)('sets no page for %s', async (_name, status, body) => {
+  const error = await failure(extractArticle(url, { fetch: async () => refusal(status, body) }))
+
+  expect(error).toMatchObject({ name: 'ArticleError', status })
+  expect(error).toHaveProperty('page', undefined)
+  expect(JSON.parse(JSON.stringify(error))).not.toHaveProperty('page')
+})
+
+test('reads only the start of a refused page', async () => {
+  let pulled = 0
+  const chunk = new TextEncoder().encode('<p>' + 'x'.repeat(64 * 1024) + '</p>')
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => controller.enqueue(new TextEncoder().encode('<html><head>' + card + '</head><body>')),
+    pull: (controller) => {
+      pulled++
+      controller.enqueue(chunk)
+    },
+  })
+  const error = await failure(
+    extractArticle(url, {
+      fetch: async () => new Response(body, { status: 403, headers: { 'content-type': 'text/html' } }),
+    }),
+  )
+
+  expect(error).toMatchObject({ code: 'accessDenied', page: { title: 'A paid story' } })
+  expect(pulled).toBeLessThan(12)
+})
+
+test('reports a refusal whose page never arrives', async () => {
+  const stalled = new ReadableStream<Uint8Array>({
+    start: (controller) => controller.enqueue(new TextEncoder().encode('<html><head>' + card)),
+  })
+  const started = Date.now()
+  const error = await failure(
+    extractArticle(url, {
+      fetch: async () => new Response(stalled, { status: 403, headers: { 'content-type': 'text/html' } }),
+    }),
+  )
+
+  expect(error).toMatchObject({ code: 'accessDenied', status: 403, page: { title: 'A paid story' } })
+  expect(Date.now() - started).toBeLessThan(4000)
+})
+
+test('keeps the title and image of a page without a readable body', async () => {
+  const error = await failure(
+    extractArticle(url, {
+      feed: 'off',
+      fetch: async () =>
+        html(page('<nav>Links</nav><script>load()</script>', '<meta property="og:image" content="/cover.png">')),
+    }),
+  )
+
+  expect(error).toMatchObject({
+    code: 'invalidDocument',
+    page: { title: 'Site title', thumbnailUrl: 'https://example.org/cover.png' },
+  })
+  expect(error).not.toHaveProperty('page.description')
+})
+
 test('keeps line-based code and adjacent paragraphs in an HTML fragment', async () => {
   const result = await extractArticle(url, {
     fetch: async () =>
