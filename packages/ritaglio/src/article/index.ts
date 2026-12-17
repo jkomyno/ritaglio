@@ -1,6 +1,7 @@
 import { normalizeAuthorMarkdown } from '../internal/author-markdown'
 import { escapeMarkdown } from '../internal/markdown'
 import { ArticleError } from './error'
+import { errorPage, previewCard } from './metadata'
 import { runExtraction, type ReadDocument, type ReadRequest, type Source } from '../internal/request'
 import { declaredWebLinks, type ArticleDeclaredLink } from './declared-links'
 import { parsePage } from './document'
@@ -9,9 +10,16 @@ import { renderContent } from '../internal/html-markdown/render'
 import { matchArticleUrl } from './url'
 
 import type { ExtractionEnvelope } from '../internal/extraction'
+import type { RitaglioError } from '../errors'
 import type { CommonOptions } from '../internal/options'
 
-export { ArticleError, ARTICLE_ERROR_CODES, type ArticleErrorCode } from './error'
+export {
+  ArticleError,
+  ARTICLE_ERROR_CODES,
+  type ArticleErrorCode,
+  type ArticleErrorOptions,
+  type ArticleErrorPage,
+} from './error'
 export type { ArticleDeclaredLink } from './declared-links'
 
 /** Settings for `ritaglio/article`. `ExtractOptions` accepts them under `article`. */
@@ -45,6 +53,24 @@ const MAX_BYTES = 8 * 1024 * 1024
 const PAGE_TYPES = ['text/html', 'application/xhtml+xml']
 const MARKDOWN_TYPES = ['text/markdown', 'text/x-markdown']
 const FEED_TYPES = ['application/rss+xml', 'application/atom+xml', 'application/xml', 'text/xml']
+/** Statuses a publisher answers with when the article is behind a login or a paywall. */
+const REFUSED = new Set([401, 402, 403])
+
+/** Keeps what a refused page says about itself, so a caller can still show a title and an image for the link. */
+function describeRefusal(failure: RitaglioError): ((document: ReadDocument) => RitaglioError) | undefined {
+  const { status, retryAfterMs } = failure
+
+  if (status === undefined || !REFUSED.has(status) || !(failure instanceof ArticleError)) {
+    return undefined
+  }
+
+  return (document) => {
+    const page = previewCard(document.text, document.url)
+
+    return page ? new ArticleError(failure.code, failure.message, { status, retryAfterMs, page }) : failure
+  }
+}
+
 // Publishers redirect across origins (www, regional and AMP hosts), and these requests carry no credentials.
 const PAGE: ReadRequest = {
   accept: PAGE_TYPES.join(', '),
@@ -52,6 +78,7 @@ const PAGE: ReadRequest = {
   maxBytes: MAX_BYTES,
   charset: 'html',
   redirects: 'anyOrigin',
+  explain: describeRefusal,
 }
 const MARKDOWN_PAGE: ReadRequest = {
   ...PAGE,
@@ -120,7 +147,9 @@ function markdownTitle(markdown: string): string | undefined {
  * Extracts a public article as Markdown, falling back to a matching full-text RSS or Atom entry for HTML pages.
  *
  * @throws {ArticleError} With a code from `ARTICLE_ERROR_CODES`: `invalidUrl` before any request,
- * `invalidDocument` for an unsupported media type or a page without a readable body, or a shared transport code.
+ * `invalidDocument` for an unsupported media type or a page without a readable body, or a shared transport code. The
+ * error's `page` holds the page's title, description, and preview image when a refused or unreadable page declared
+ * them.
  */
 export async function extractArticle(input: string, options: ExtractArticleOptions = {}): Promise<ArticleExtraction> {
   const url = matchArticleUrl(input)?.url
@@ -172,7 +201,9 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
     session.signal.throwIfAborted()
 
     if (!content.markdown) {
-      throw new ArticleError('invalidDocument', 'The document contains no readable article body.')
+      throw new ArticleError('invalidDocument', 'The document contains no readable article body.', {
+        page: errorPage({ title, description: page.description, thumbnailUrl: page.thumbnailUrl }),
+      })
     }
 
     const markdown = (title ? '# ' + escapeMarkdown(title) + '\n\n' : '') + content.markdown + '\n'

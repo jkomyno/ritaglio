@@ -11,4 +11,5 @@ Pass `feed` (`'auto'` by default, `'prefer'`, or `'off'`) and `preferMarkdown` u
 - `feed: 'auto'` reads an advertised RSS or Atom feed when the page body is under 320 Markdown characters. A feed entry counts only when its URL matches the requested, redirected, or canonical URL.
 - Ritaglio decodes pages and feeds using their declared charset.
 - A document over 8 MiB throws `responseTooLarge`. A PDF response throws `invalidDocument`. An HTTP 403 throws `accessDenied`.
+- When a refused page (HTTP 401, 402, or 403) declares Open Graph or Twitter card tags, or a page has no readable body, the `ArticleError` has `page` with `title`, `description`, and `thumbnailUrl`. Use it to label the link. It is not the article, so do not summarize or quote from it.
 - Article requests follow up to five redirects to any origin, each through the injected `fetch`, and send no credentials.

@@ -33,6 +33,12 @@ export interface ReadRequest {
   readonly redirects?: 'sameOrigin' | 'anyOrigin'
   /** Maps an unsuccessful response to a source-specific error before the shared status rules apply. */
   readonly reject?: (response: Response) => RitaglioError | undefined
+  /**
+   * Adds detail to the error for an unsuccessful response from what its body says. It returns a function when it wants
+   * the body of this failure. That function receives the start of the body, decoded by `charset`, and returns the
+   * error to throw. The body is read only when the response declares one of `contentTypes`.
+   */
+  readonly explain?: (failure: RitaglioError) => ((document: ReadDocument) => RitaglioError) | undefined
 }
 
 export interface ReadDocument {
@@ -69,6 +75,10 @@ const MAX_REDIRECTS = 5
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 /** Bytes a document may use to declare its encoding, as in the HTML encoding sniffing algorithm. */
 const PRESCAN_BYTES = 1024
+/** Bytes of an unsuccessful response that `explain` may read. A page declares its metadata near the start. */
+const EXPLAIN_BYTES = 512 * 1024
+/** The longest `explain` waits for that start, so a stalled body cannot hold back the failure it follows. */
+const EXPLAIN_MS = 2000
 
 /** The clock every retry hint is measured against. */
 export function now(): number {
@@ -242,8 +252,10 @@ async function accept(opened: Opened, request: ReadRequest, source: Source): Pro
   const failure = rejection(response, request, source)
 
   if (failure) {
+    const explained = await explain(failure, opened, request)
+
     await discard(response)
-    throw failure
+    throw explained
   }
 
   if (!response.body) {
@@ -255,6 +267,28 @@ async function accept(opened: Opened, request: ReadRequest, source: Source): Pro
   const bytes = await readBounded(response.body, request.maxBytes, source)
 
   return { bytes, url: opened.location, headers: response.headers }
+}
+
+async function explain(failure: RitaglioError, opened: Opened, request: ReadRequest): Promise<RitaglioError> {
+  const { response } = opened
+  const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+  const describe =
+    !response.ok && response.body && type && request.contentTypes?.includes(type)
+      ? request.explain?.(failure)
+      : undefined
+
+  if (!describe || !response.body) {
+    return failure
+  }
+
+  try {
+    const bytes = await readPrefix(response.body, Math.min(request.maxBytes, EXPLAIN_BYTES), EXPLAIN_MS)
+
+    return describe(decode({ bytes, url: opened.location, headers: response.headers }, request))
+  } catch {
+    // The body is a courtesy. The failure it would describe is still the one to report.
+    return failure
+  }
 }
 
 function decode({ bytes, url, headers }: ReadBytes, request: ReadRequest): ReadDocument {
@@ -429,6 +463,35 @@ async function readBounded(body: ReadableStream<Uint8Array>, limit: number, sour
   }
 
   return concat(chunks, size)
+}
+
+/** The first `limit` bytes of a body, or as many as arrive within `ms`. The rest is not read. */
+async function readPrefix(body: ReadableStream<Uint8Array>, limit: number, ms: number): Promise<Uint8Array> {
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  // Cancelling ends the pending read, so the loop below keeps what has arrived.
+  const timer = setTimeout(() => void reader.cancel().catch(() => undefined), ms)
+
+  let size = 0
+
+  try {
+    while (size < limit) {
+      // eslint-disable-next-line no-await-in-loop -- Stream chunks arrive in order.
+      const chunk = await reader.read()
+
+      if (chunk.done) {
+        break
+      }
+
+      size += chunk.value.byteLength
+      chunks.push(chunk.value)
+    }
+  } finally {
+    clearTimeout(timer)
+    reader.releaseLock()
+  }
+
+  return concat(chunks, size).subarray(0, limit)
 }
 
 function concat(chunks: Uint8Array[], size: number): Uint8Array {
