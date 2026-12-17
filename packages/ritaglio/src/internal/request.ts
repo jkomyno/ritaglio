@@ -42,10 +42,20 @@ export interface ReadDocument {
   readonly headers: Headers
 }
 
+/** A response body that was not decoded, such as a PDF. */
+export interface ReadBytes {
+  readonly bytes: Uint8Array
+  /** The URL that produced the body, after redirects. */
+  readonly url: string
+  readonly headers: Headers
+}
+
 /** One extraction's view of the network, bound to its deadline and its source's error class. */
 export interface Session {
   readonly signal: AbortSignal
   readonly read: (url: string, request: ReadRequest) => Promise<ReadDocument>
+  /** Like `read`, but resolves the body as bytes. `charset` is ignored. */
+  readonly readBytes: (url: string, request: ReadRequest) => Promise<ReadBytes>
   /** Like `read`, but resolves `undefined` when the provider reports HTTP 404 or 410. */
   readonly readOptional: (url: string, request: ReadRequest) => Promise<ReadDocument | undefined>
 }
@@ -92,7 +102,8 @@ export async function runExtraction<T>(
   const transport: Transport = { source, fetcher: options.fetch ?? fetch, signal }
   const session: Session = {
     signal,
-    read: async (url, request) => accept(await open(url, request, transport), request, source),
+    read: async (url, request) => decode(await accept(await open(url, request, transport), request, source), request),
+    readBytes: async (url, request) => accept(await open(url, request, transport), request, source),
     readOptional: async (url, request) => {
       const opened = await open(url, request, transport)
 
@@ -101,7 +112,7 @@ export async function runExtraction<T>(
         return undefined
       }
 
-      return accept(opened, request, source)
+      return decode(await accept(opened, request, source), request)
     },
   }
 
@@ -226,7 +237,7 @@ async function open(url: string, request: ReadRequest, transport: Transport): Pr
   throw new transport.source.error('upstreamFailure', transport.source.name + ' returned an unexpected redirect.')
 }
 
-async function accept(opened: Opened, request: ReadRequest, source: Source): Promise<ReadDocument> {
+async function accept(opened: Opened, request: ReadRequest, source: Source): Promise<ReadBytes> {
   const { response } = opened
   const failure = rejection(response, request, source)
 
@@ -241,12 +252,15 @@ async function accept(opened: Opened, request: ReadRequest, source: Source): Pro
     })
   }
 
-  const contentType = response.headers.get('content-type')
-  const text = await readBounded(response.body, request.maxBytes, source, (head) =>
-    decoderFor(request.charset ?? 'utf-8', contentType, head),
-  )
+  const bytes = await readBounded(response.body, request.maxBytes, source)
 
-  return { text, url: opened.location, headers: response.headers }
+  return { bytes, url: opened.location, headers: response.headers }
+}
+
+function decode({ bytes, url, headers }: ReadBytes, request: ReadRequest): ReadDocument {
+  const text = decoderFor(request.charset ?? 'utf-8', headers.get('content-type'), bytes).decode(bytes)
+
+  return { text, url, headers }
 }
 
 function rejection(response: Response, request: ReadRequest, source: Source): RitaglioError | undefined {
@@ -385,26 +399,11 @@ function decoder(label: string): TextDecoder {
   }
 }
 
-async function readBounded(
-  body: ReadableStream<Uint8Array>,
-  limit: number,
-  source: Source,
-  choose: (head: Uint8Array) => TextDecoder,
-): Promise<string> {
+async function readBounded(body: ReadableStream<Uint8Array>, limit: number, source: Source): Promise<Uint8Array> {
   const reader = body.getReader()
-  const parts: string[] = []
-  const pending: Uint8Array[] = []
+  const chunks: Uint8Array[] = []
 
   let size = 0
-  let textDecoder: TextDecoder | undefined
-
-  const flush = () => {
-    const head = concat(pending, size)
-
-    textDecoder = choose(head)
-    pending.length = 0
-    return textDecoder.decode(head, { stream: true })
-  }
 
   try {
     while (true) {
@@ -423,26 +422,13 @@ async function readBounded(
         throw tooLarge(source, limit)
       }
 
-      if (textDecoder) {
-        parts.push(textDecoder.decode(chunk.value, { stream: true }))
-      } else {
-        pending.push(chunk.value)
-
-        if (size >= PRESCAN_BYTES) {
-          parts.push(flush())
-        }
-      }
+      chunks.push(chunk.value)
     }
   } finally {
     reader.releaseLock()
   }
 
-  if (!textDecoder) {
-    parts.push(flush())
-  }
-
-  parts.push(textDecoder ? textDecoder.decode() : '')
-  return parts.join('')
+  return concat(chunks, size)
 }
 
 function concat(chunks: Uint8Array[], size: number): Uint8Array {

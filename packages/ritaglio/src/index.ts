@@ -9,7 +9,7 @@ import { matchXUrl } from './x/url'
 import { matchYouTubeUrl } from './youtube/url'
 
 import type { ArticleExtraction, ArticleSettings } from './article/index'
-import type { ArxivExtraction } from './arxiv/index'
+import type { ArxivExtraction, ArxivSettings } from './arxiv/index'
 import type { ErrorCodeTable } from './errors'
 import type { GitHubExtraction, GitHubWorkItemExtraction } from './github/index'
 import type { HackerNewsExtraction, HackerNewsSettings } from './hackernews/index'
@@ -50,6 +50,7 @@ export interface ClassifyOptions<S extends SourceId = SourceId> {
  */
 export interface ExtractOptions<S extends SourceId = SourceId> extends CommonOptions, ClassifyOptions<S> {
   readonly article?: ArticleSettings | undefined
+  readonly arxiv?: ArxivSettings | undefined
   readonly x?: XSettings | undefined
   readonly reddit?: RedditSettings | undefined
   readonly hackernews?: HackerNewsSettings | undefined
@@ -151,7 +152,8 @@ function common(options: ExtractOptions): CommonOptions {
 const run: { [S in SourceId]: (url: string, options: ExtractOptions) => Promise<ExtractionOf<S>> } = {
   article: async (url, options) =>
     (await import('./article/index')).extractArticle(url, { ...common(options), ...options.article }),
-  arxiv: async (url, options) => (await import('./arxiv/index')).extractArxiv(url, common(options)),
+  arxiv: async (url, options) =>
+    (await import('./arxiv/index')).extractArxiv(url, { ...common(options), ...options.arxiv }),
   github: async (url, options) => {
     const { extractGitHub, extractGitHubWorkItem } = await import('./github/index')
     const extractGitHubDocument = matchGitHubWorkItemUrl(url) ? extractGitHubWorkItem : extractGitHub
