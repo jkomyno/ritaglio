@@ -1,8 +1,9 @@
-import { DomUtils } from 'htmlparser2'
+import { DomUtils, parseDocument } from 'htmlparser2'
 import { webUrl } from '../internal/url'
 import { parseJson } from '../internal/json'
 import { asRecord } from '../internal/record'
 import type { Element } from '../internal/html-markdown/dom'
+import type { ArticleErrorPage } from './error'
 
 export interface ArticleMetadata {
   authors: string[]
@@ -135,4 +136,34 @@ export function articleMetadata(
     language: text(language) ?? text(entry?.inLanguage),
     description: meta('description')[0] ?? meta('og:description')[0] ?? text(entry?.description),
   }
+}
+
+/** The fields of `page` that have a value, or `undefined` when none does. */
+export function errorPage(page: ArticleErrorPage): ArticleErrorPage | undefined {
+  const { title, description, thumbnailUrl } = page
+  const known = { ...(title && { title }), ...(description && { description }), ...(thumbnailUrl && { thumbnailUrl }) }
+
+  return Object.keys(known).length ? known : undefined
+}
+
+/**
+ * The title, description, and image a page declares for link previews, from its Open Graph and Twitter card tags.
+ *
+ * It ignores `<title>`, because the page a refused request returns is often a block or challenge page whose title
+ * names the block, while only the publisher's own template declares preview tags.
+ */
+export function previewCard(html: string, url: string): ArticleErrorPage | undefined {
+  const tags = DomUtils.getElementsByTagName('meta', parseDocument(html).children)
+  const meta = (...keys: string[]) =>
+    keys
+      .flatMap((key) => tags.filter((tag) => (tag.attribs.property || tag.attribs.name)?.toLowerCase() === key))
+      .map((tag) => text(tag.attribs.content))
+      .find(Boolean)
+  const image = meta('og:image', 'og:image:secure_url', 'og:image:url', 'twitter:image', 'twitter:image:src')
+
+  return errorPage({
+    title: meta('og:title', 'twitter:title'),
+    description: meta('og:description', 'twitter:description'),
+    thumbnailUrl: webUrl(image, url),
+  })
 }
