@@ -1,3 +1,4 @@
+import { dateToIso, parse } from '../internal/parse'
 import { asRecord } from '../internal/record'
 import { XError } from './error'
 import { parseAttachments, type Attachment } from './payload'
@@ -73,7 +74,9 @@ export function normalizeStatus(
   }
 
   const title = isArticle ? nonEmptyString(article?.title) : undefined
-  const publishedAt = nonEmptyString(isArticle ? article?.createdAt : tweet.createdAt)
+  // FxEmbed writes posts' dates as "Tue Jul 28 12:00:00 +0000 2026" and articles' as ISO 8601.
+  const published = parse(dateToIso, isArticle ? article?.createdAt : tweet.createdAt)
+  const publishedAt = published.issues ? undefined : published.value
   const document: XPost = {
     id: reference.id,
     postType: isArticle ? 'article' : isNote ? 'note' : 'post',

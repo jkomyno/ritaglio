@@ -465,7 +465,7 @@ Pass the URL of a public post. For a thread, pass the root post's URL. For an X 
 | `thread`         | `'returned' \| 'unavailable' \| 'notRequested'` | `'returned'` when FxEmbed sent a thread list, `'unavailable'` when only the root post was available, `'notRequested'` with `mode: 'post'`. |
 | `skippedPostIds` | `string[]`                                      | Same-author replies left out because they had nothing Ritaglio can render.                                                                 |
 
-Each `XPost` has `id`, `postType` (`'post'`, `'note'`, or `'article'`), `canonicalUrl`, `author` (`name`, `handle`, `avatarUrl`), `publishedAt`, `title` for articles, `blocks`, `media`, an optional `quote`, and `warnings` about content Ritaglio dropped.
+Each `XPost` has `id`, `postType` (`'post'`, `'note'`, or `'article'`), `canonicalUrl`, `author` (`name`, `handle`, `avatarUrl`), `publishedAt` as an ISO 8601 UTC timestamp, `title` for articles, `blocks`, `media`, an optional `quote`, and `warnings` about content Ritaglio dropped.
 
 `title` is the X article title, or `{name} on X: "{text}"` with the first 80 characters of the root post's text. `markdown` holds every post in order, each with its source link. `citationUrl` is the root post's URL.
 
