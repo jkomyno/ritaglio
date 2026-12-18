@@ -74,6 +74,7 @@ export interface XPost {
   canonicalUrl: string
   title?: string
   author: XAuthor
+  /** An ISO 8601 UTC timestamp. Absent when X gives no date it can read. */
   publishedAt?: string
   blocks: XBlock[]
   media: XMedia[]

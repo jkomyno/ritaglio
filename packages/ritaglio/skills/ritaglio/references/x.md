@@ -2,7 +2,7 @@
 
 `extractX(url, options)` reads a public X post, X article, or same-author thread through FxEmbed. No X account or key is needed.
 
-`posts` always starts with the root post. Each entry includes `id`, `postType`, `canonicalUrl`, `author`, `publishedAt`, `blocks`, `media`, and `warnings`. Articles include `title`, and quoting posts may include `quote`. The result also includes `skippedPostIds` and `thread` (`'returned'`, `'unavailable'`, or `'notRequested'`).
+`posts` always starts with the root post. Each entry includes `id`, `postType`, `canonicalUrl`, `author`, `publishedAt` (ISO 8601 UTC), `blocks`, `media`, and `warnings`. Articles include `title`, and quoting posts may include `quote`. The result also includes `skippedPostIds` and `thread` (`'returned'`, `'unavailable'`, or `'notRequested'`).
 
 Setting: `mode` (`'thread'` by default, or `'post'`). Pass it as `{ x: { mode } }` to `extract`.
 

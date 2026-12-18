@@ -114,3 +114,19 @@ test('describes the thread with the shared envelope', async () => {
   })
   expect(result.title).toBe('Writer on X: "' + 'A '.repeat(40).trimEnd() + '…"')
 })
+
+function dated(createdAt: string) {
+  return { ...root, created_at: createdAt }
+}
+
+async function readPost(status: unknown) {
+  const result = await extractX(rootUrl, { mode: 'post', fetch: async () => Response.json({ code: 200, status }) })
+
+  return result.posts[0]
+}
+
+test('dates each post in ISO 8601, whichever format FxEmbed uses', async () => {
+  expect((await readPost(dated('Tue Jul 28 12:00:00 +0000 2026')))?.publishedAt).toBe('2026-07-28T12:00:00.000Z')
+  expect((await readPost(dated('2026-07-28T14:00:00+02:00')))?.publishedAt).toBe('2026-07-28T12:00:00.000Z')
+  expect(await readPost(dated('yesterday'))).not.toHaveProperty('publishedAt')
+})

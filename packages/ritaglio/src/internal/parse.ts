@@ -200,6 +200,16 @@ export function transform<Parsed, Converted>(
   })
 }
 
+/**
+ * A date `Date` can read, such as X's `Tue Jul 28 12:00:00 +0000 2026`, as an ISO 8601 string. Fails when it cannot
+ * read the date.
+ */
+export const dateToIso: Schema<string> = transform(string, (text) => {
+  const date = new Date(text)
+
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
+})
+
 /** A Unix timestamp in seconds, as an ISO 8601 string. Fails when the date is out of range. */
 export const unixSecondsToIso: Schema<string> = transform(number, (seconds) => {
   const date = new Date(seconds * 1000)
