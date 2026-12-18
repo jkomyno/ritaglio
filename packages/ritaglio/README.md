@@ -163,7 +163,7 @@ declare function classify(url: string, options?: ClassifyOptions): UrlReference 
 | `env`         | `CredentialEnv`                    | none                                      | Credentials, read by name. Pass `process.env` or an object literal.                                                                              |
 | `sources`     | `SourceId[]`                       | every source                              | The sources that may run. An empty list or an unknown name throws `invalidOptions`.                                                              |
 | `article`     | `{ feed, preferMarkdown }`         | `{ feed: 'auto', preferMarkdown: false }` | Settings for web articles. See [Web articles](#web-articles).                                                                                    |
-| `x`           | `{ mode }`                         | `{ mode: 'thread' }`                      | Settings for X. See [X](#x-posts-articles-and-threads).                                                                                          |
+| `x`           | `{ mode, transcripts }`            | `{ mode: 'thread', transcripts: true }`   | Settings for X. See [X](#x-posts-articles-and-threads).                                                                                          |
 | `reddit`      | `{ provider }`                     | from `env`                                | Settings for Reddit. See [Reddit](#reddit-posts).                                                                                                |
 | `github`      | `{ licenses, languages }`          | `{ licenses: true, languages: true }`     | Settings for GitHub repositories. See [GitHub](#github-repositories).                                                                            |
 | `hackernews`  | `{ maxComments }`                  | `{ maxComments: 50 }`                     | Settings for Hacker News. See [Hacker News](#hacker-news-items).                                                                                 |
@@ -486,18 +486,27 @@ The default `mode: 'thread'` includes the author's own replies. Use `mode: 'post
 ```ts
 import { extractX } from 'ritaglio/x'
 
-const { markdown, posts } = await extractX('https://x.com/nikos1/status/2130025011218174113', {
-  mode: 'post',
-  transcripts: true,
-})
+const { markdown, posts } = await extractX('https://x.com/nikos1/status/2130025011218174113', { mode: 'post' })
 
 console.log(markdown)
 console.log(posts[0].media.find((item) => item.type === 'video')?.transcript?.segments)
 ```
 
-`transcripts: true` adds published WebVTT captions to videos attached to posts and quoted posts. Markdown keeps the post text and includes the captions beneath each video link. Each video with captions has a `transcript` with `text`, timed `segments` (`startMs`, `durationMs`, `text`), `language` when X supplies it, and `generated` to indicate X's auto-generated tracks.
+Ritaglio reads the published WebVTT captions of every video attached to a post or a quoted post. No option is needed. Each video with captions has a `transcript` with `text`, timed `segments` (`startMs`, `durationMs`, `text`), `language` when X supplies it, and `generated` to indicate X's auto-generated tracks. The post's own text stays in `blocks`. A video without captions has no `transcript`.
 
-Ritaglio selects the default non-forced caption track, or the first non-forced track when there is no default. It reads on-demand WebVTT tracks whose cues use the video timeline. If a caption read fails before the extraction deadline, the post keeps its text and video and adds `transcriptUnavailable` to `warnings`. For `extract` from the root import, use `{ x: { transcripts: true } }`.
+In `markdown`, a transcript is one blockquote directly under its video link. It starts with a `**Video transcript**` label, or `**Video transcript (auto-generated)**`. Each paragraph starts with its timestamp in bold. The transcript ends where the blockquote ends. A quoted post's transcript nests inside the quote.
+
+```md
+> **Video transcript (auto-generated)**
+>
+> **0:00** First paragraph of spoken text
+>
+> **1:00** Second paragraph
+```
+
+Each video costs one more request, and a video with captions costs another plus one for each caption segment. Set `transcripts: false` to skip them, so an extraction makes one request. For `extract` from the root import, use `{ x: { transcripts: false } }`.
+
+Ritaglio selects the default non-forced caption track, or the first non-forced track when there is no default. It reads on-demand WebVTT tracks whose cues use the video timeline. If a caption read fails before the extraction deadline, the post keeps its text and video and adds `transcriptUnavailable` to `warnings`.
 
 #### Find recent posts by account
 

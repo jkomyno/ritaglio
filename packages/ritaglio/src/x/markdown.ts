@@ -5,8 +5,9 @@ import {
   longestBacktickRun,
   wrapInlineCode,
 } from '../internal/markdown'
+import { formatTimestamp, transcriptParagraphs } from '../internal/transcript'
 import { partitionSpannedText } from './spans'
-import type { XBlock, XInlineSpan, XMedia, XPost } from './types'
+import type { XBlock, XInlineSpan, XMedia, XPost, XTranscript } from './types'
 
 export function serializeXContent(document: XPost): string {
   const sections: string[] = []
@@ -60,12 +61,20 @@ function renderMedia(media: XMedia): string {
   videoParts.push(`[Video](${formatDestination(media.url)})`)
 
   if (media.transcript) {
-    const heading = media.transcript.generated ? '### Video transcript (auto-generated)' : '### Video transcript'
-
-    videoParts.push(heading, escapeLineLeadingBlockMarker(escapeMarkdown(media.transcript.text)))
+    videoParts.push(renderTranscript(media.transcript))
   }
 
   return videoParts.join('\n\n')
+}
+
+/** One blockquote: a label, then each paragraph led by its timestamp. The quote marks where the spoken words end. */
+function renderTranscript(transcript: XTranscript): string {
+  const label = transcript.generated ? '**Video transcript (auto-generated)**' : '**Video transcript**'
+  const paragraphs = transcriptParagraphs(transcript.segments).map(
+    ({ startMs, text }) => `**${formatTimestamp(startMs)}** ${escapeMarkdown(text)}`,
+  )
+
+  return [label, ...paragraphs].map((line) => `> ${line}`).join('\n>\n')
 }
 
 function renderBlocks(blocks: XBlock[]): string {
