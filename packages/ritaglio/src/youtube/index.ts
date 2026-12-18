@@ -1,6 +1,7 @@
 import { escapeLineLeadingBlockMarker, escapeMarkdown, formatDestination } from '../internal/markdown'
 import { asRecord } from '../internal/record'
 import { runExtraction, type Session } from '../internal/request'
+import { formatTimestamp, transcriptParagraphs } from '../internal/transcript'
 import { webUrl } from '../internal/url'
 import { YouTubeError } from './error'
 import { originalTrack, readPlayer, readTranscript, type TranscriptSegment } from './player'
@@ -56,10 +57,6 @@ export interface YouTubeExtraction extends ExtractionEnvelope<'youtube'> {
   transcript?: YouTubeTranscript
 }
 
-/** The transcript breaks into a paragraph at the first sentence end after this many milliseconds. */
-const PARAGRAPH_MS = 20_000
-/** ...and unconditionally after this many, since automatic captions have no punctuation. */
-const MAX_PARAGRAPH_MS = 60_000
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"]+/g
 
 function videoDetails(player: Record<string, unknown>, id: string): Record<string, unknown> {
@@ -163,47 +160,16 @@ function linkify(line: string, links: Set<string>): string {
   return output + escapeMarkdown(line.slice(last))
 }
 
-function timestamp(ms: number): string {
-  const total = Math.floor(ms / 1000)
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor(total / 60) % 60
-  const seconds = String(total % 60).padStart(2, '0')
-
-  return hours ? hours + ':' + String(minutes).padStart(2, '0') + ':' + seconds : minutes + ':' + seconds
-}
-
 /** Paragraphs of cues, each led by a link to its moment in the video unless `timestamps` is off. */
 function renderTranscript(id: string, segments: TranscriptSegment[], timestamps: boolean): string {
-  const paragraphs: string[] = []
+  return transcriptParagraphs(segments)
+    .map(({ startMs, text }) => {
+      const link =
+        '[' + formatTimestamp(startMs) + '](' + formatDestination(watchUrl(id, Math.floor(startMs / 1000))) + ')'
 
-  let start: number | undefined
-  let words: string[] = []
-
-  const close = () => {
-    if (start !== undefined) {
-      const text = escapeMarkdown(words.join(' '))
-      const link = '[' + timestamp(start) + '](' + formatDestination(watchUrl(id, Math.floor(start / 1000))) + ')'
-
-      paragraphs.push(timestamps ? link + ' ' + text : text)
-    }
-
-    start = undefined
-    words = []
-  }
-
-  for (const segment of segments) {
-    start ??= segment.startMs
-    words.push(segment.text)
-
-    const elapsed = segment.startMs - start
-
-    if (elapsed >= MAX_PARAGRAPH_MS || (elapsed >= PARAGRAPH_MS && /[.!?…。！？]$/.test(segment.text))) {
-      close()
-    }
-  }
-
-  close()
-  return paragraphs.join('\n\n')
+      return timestamps ? link + ' ' + escapeMarkdown(text) : escapeMarkdown(text)
+    })
+    .join('\n\n')
 }
 
 /**

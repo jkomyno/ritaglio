@@ -34,7 +34,6 @@ test('extracts the bettermemory announcement and its English video captions', as
     'https://x.com/nikos1/status/2130025011218174113?a=OtEnNs8IVqhbr7ae-XA&s=20',
     {
       mode: 'post',
-      transcripts: true,
     },
   )
   const transcript = posts[0].media.find((item) => item.type === 'video')?.transcript

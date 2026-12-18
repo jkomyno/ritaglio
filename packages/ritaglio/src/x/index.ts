@@ -32,7 +32,10 @@ export type {
 export interface XSettings {
   /** `thread`, the default, also returns the author's own replies. `post` returns the requested post only. */
   readonly mode?: 'thread' | 'post' | undefined
-  /** Include published video captions in each attachment and in Markdown. Defaults to `false`. */
+  /**
+   * Default `true`: each video's published captions are read into its `transcript` and into `markdown`, with extra
+   * requests for each video. `false` skips them, so an extraction makes one request.
+   */
   readonly transcripts?: boolean | undefined
 }
 
@@ -187,7 +190,7 @@ export async function extractX(url: string, options: ExtractXOptions = {}): Prom
       throw new XError('invalidDocument', 'FxEmbed returned an incompatible post.')
     }
 
-    const playlists = options.transcripts ? new Map<XMedia, string>() : undefined
+    const playlists = options.transcripts === false ? undefined : new Map<XMedia, string>()
     const root = normalizeStatus(status, target, playlists)
     const posts: [XPost, ...XPost[]] = [root]
     const skippedPostIds: string[] = []
