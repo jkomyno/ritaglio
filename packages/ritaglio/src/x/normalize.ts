@@ -7,6 +7,8 @@ import type { XAuthor, XBlock, XInlineMark, XInlineSpan, XMedia, XPost, XTarget,
 const HTTPS_URL_CANDIDATE_RE = /https:\/\/[^\s<>"']+/giu
 const URL_TRAILING_PUNCTUATION_RE = /[,.!?;:]+$/u
 const X_HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/
+const BULLET_ITEM_RE = /^[ \t]*[-*+•][ \t]+(?=\S)/u
+const NUMBERED_ITEM_RE = /^[ \t]*(\d{1,3})[.)][ \t]+(?=\S)/u
 const WORD_CHARACTER_RE = /[\p{L}\p{N}\p{M}_@#$]/u
 
 const CLOSING_PAIRS = new Map([
@@ -218,45 +220,70 @@ function normalizePost(tweet: Record<string, unknown>, blocks: XBlock[], warning
   }
 
   const { text, spans } = body
-  const paragraphs = text.split(/\n{2,}/)
 
-  let cursor = 0
-  let first = 0
+  for (const { type, start, end } of postPieces(text)) {
+    // A list item starts after its marker, so a span over the whole line is clipped to the item instead of dropped.
+    const pieceSpans = spans.flatMap((span) => {
+      const from = Math.max(span.offset, start)
+      const to = Math.min(span.offset + span.length, end)
 
-  for (const paragraph of paragraphs) {
-    const offset = text.indexOf(paragraph, cursor)
-    const end = offset + paragraph.length
-    const paragraphSpans: XInlineSpan[] = []
+      return to > from ? [{ ...span, offset: from - start, length: to - from }] : []
+    })
+    const block: XBlock = { type, text: text.slice(start, end) }
 
-    // Spans are sorted by offset, so a span that starts before this paragraph fits no later one either.
-    while (first < spans.length && (spans[first]?.offset ?? end) < offset) {
-      first++
-    }
-
-    for (let index = first; index < spans.length; index++) {
-      const span = spans[index]
-
-      if (!span || span.offset >= end) {
-        break
-      }
-
-      if (span.offset + span.length <= end) {
-        paragraphSpans.push({ ...span, offset: span.offset - offset })
-      }
-    }
-
-    const block: XBlock = {
-      type: 'paragraph',
-      text: paragraph,
-    }
-
-    if (paragraphSpans.length > 0) {
-      block.spans = paragraphSpans
+    if (pieceSpans.length > 0) {
+      block.spans = pieceSpans
     }
 
     blocks.push(block)
-    cursor = offset + paragraph.length
   }
+}
+
+interface TextPiece {
+  type: 'paragraph' | 'orderedListItem' | 'unorderedListItem'
+  start: number
+  end: number
+}
+
+// X posts are plain text, so an author writes a list as lines that start with a bullet or a number. A numbered line
+// starts or continues a list only when it counts on from the line before, starting at 1, as a Markdown list does.
+function postPieces(text: string): TextPiece[] {
+  const pieces: TextPiece[] = []
+
+  let paragraph: TextPiece | undefined
+  let nextNumber = 1
+  let lineStart = 0
+
+  for (const line of text.split('\n')) {
+    const lineEnd = lineStart + line.length
+    const bullet = BULLET_ITEM_RE.exec(line)
+    const numbered = NUMBERED_ITEM_RE.exec(line)
+    const number = Number(numbered?.[1] ?? 0)
+    const marker = bullet ?? (number === 1 || number === nextNumber ? numbered : null)
+
+    if (marker) {
+      paragraph = undefined
+      pieces.push({
+        type: bullet ? 'unorderedListItem' : 'orderedListItem',
+        start: lineStart + marker[0].length,
+        end: lineEnd,
+      })
+      nextNumber = bullet ? 1 : number + 1
+    } else if (!line.trim()) {
+      paragraph = undefined
+    } else if (paragraph) {
+      paragraph.end = lineEnd
+      nextNumber = 1
+    } else {
+      paragraph = { type: 'paragraph', start: lineStart, end: lineEnd }
+      pieces.push(paragraph)
+      nextNumber = 1
+    }
+
+    lineStart = lineEnd + 1
+  }
+
+  return pieces
 }
 
 function normalizeBlockType(type: string): {
