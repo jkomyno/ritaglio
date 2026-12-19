@@ -150,3 +150,104 @@ test('preserves crossing strong and word-internal emphasis ranges', async () => 
 
   expect(renderToHtml(markdown)).toContain('<p>a<em>b</em><strong><em>c</em>d</strong></p>')
 })
+
+test('links mentions, hashtags and cashtags where X links them', async () => {
+  const text = 'Ask @poteto about #agents and $ANT, not @bad-handle'
+  const { markdown, links } = await extract({
+    text,
+    raw_text: {
+      text,
+      facets: [
+        { type: 'mention', indices: [4, 11], original: 'poteto', id: '1' },
+        { type: 'hashtag', indices: [18, 25], original: 'agents' },
+        { type: 'symbol', indices: [30, 34], original: 'ANT' },
+        { type: 'mention', indices: [40, 44], original: 'bad-handle' },
+      ],
+    },
+  })
+
+  expect(markdown).toStartWith(
+    'Ask [@poteto](<https://x.com/poteto>) about [#agents](<https://x.com/hashtag/agents>) and [$ANT](<https://x.com/search?q=%24ANT&src=cashtag_click>), not @bad-handle\n',
+  )
+  expect(links).toContain('https://x.com/poteto')
+})
+
+test('finds entities again when the plain text expands links', async () => {
+  const { markdown } = await extract({
+    text: 'Read https://example.org/a-long-path by @writer $USD',
+    raw_text: {
+      text: 'Read https://t.co/abc by @writer $USD',
+      facets: [
+        { type: 'url', indices: [5, 21], original: 'https://t.co/abc', replacement: 'https://example.org/a-long-path' },
+        { type: 'mention', indices: [25, 32], original: 'writer' },
+        { type: 'symbol', indices: [33, 37], original: 'USD' },
+      ],
+    },
+  })
+
+  expect(markdown).toStartWith(
+    'Read [https://example.org/a-long-path](<https://example.org/a-long-path>) by [@writer](<https://x.com/writer>) [$USD](<https://x.com/search?q=%24USD&src=cashtag_click>)\n',
+  )
+})
+
+test('skips entity text inside expanded links and words', async () => {
+  const { markdown } = await extract({
+    text: 'Read https://medium.com/@writer/post by me@writer.dev and @writer',
+    raw_text: {
+      text: 'Read https://t.co/abc by me@writer.dev and @writer',
+      facets: [
+        { type: 'url', indices: [5, 21], original: 'https://t.co/abc', replacement: 'https://medium.com/@writer/post' },
+        { type: 'mention', indices: [43, 50], original: 'writer' },
+      ],
+    },
+  })
+
+  expect(markdown).toStartWith(
+    'Read [https://medium.com/@writer/post](<https://medium.com/@writer/post>) by me@writer.dev and [@writer](<https://x.com/writer>)\n',
+  )
+})
+
+test('links mentions in quoted posts and article blocks', async () => {
+  const quoted = await extract({
+    text: 'Look',
+    quote: {
+      author: { screen_name: 'peer' },
+      text: 'cc https://example.org/x @writer',
+      raw_text: {
+        text: 'cc https://t.co/q @writer',
+        facets: [
+          { type: 'bold', indices: [0, 2] },
+          { type: 'mention', indices: [18, 25], original: 'writer' },
+        ],
+      },
+    },
+  })
+
+  expect(quoted.markdown).toContain(
+    '> cc [https://example.org/x](<https://example.org/x>) [@writer](<https://x.com/writer>)',
+  )
+
+  const article = await extract({
+    article: {
+      title: 'Notes',
+      content: {
+        blocks: [
+          {
+            type: 'unstyled',
+            text: 'Thanks @peer for #tips on $BTC',
+            data: {
+              mentions: [{ fromIndex: 7, toIndex: 12, text: 'peer' }],
+              hashtags: [{ fromIndex: 17, toIndex: 22, text: 'tips' }],
+              cashtags: [{ fromIndex: 26, toIndex: 30, text: 'BTC' }],
+            },
+          },
+        ],
+      },
+    },
+  })
+
+  expect(article.markdown).toContain(
+    'Thanks [@peer](<https://x.com/peer>) for [#tips](<https://x.com/hashtag/tips>) on [$BTC](<https://x.com/search?q=%24BTC&src=cashtag_click>)',
+  )
+  expect(article.posts[0]?.warnings).toEqual([])
+})

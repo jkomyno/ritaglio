@@ -12,6 +12,7 @@ Settings: `mode` (`'thread'` by default, or `'post'`) and `transcripts` (`true` 
 - Ritaglio puts the IDs of same-author replies it cannot render in `skippedPostIds`.
 - FxEmbed can return a partial thread and offers no completeness marker.
 - A deleted or protected post throws `unavailable`, including HTTP 401 and 403. A root post with nothing to render throws `unsupportedContent`.
+- Mentions, hashtags, and cashtags that X links are links in `markdown` and `links`, to `https://x.com/handle`, the hashtag page, or X's cashtag search.
 - `classify(url)` returns the post `id` and, when the URL has one, the `handle`, without a request.
 
 Ritaglio reads the published WebVTT captions of videos attached to posts or quoted posts by default. A video's spoken words are in `posts[].media[].transcript`, or `posts[].quote.media[].transcript` for a quoted post, apart from the post's own text in `blocks`. Each `transcript` has `text`, `segments` (`startMs`, `durationMs`, `text`), `language` when supplied, and `generated`. It is absent when the video has no captions. In `markdown`, a transcript is one blockquote under its video link: a `**Video transcript**` label, with `(auto-generated)` for X's automatic tracks, then paragraphs that each start with a bold timestamp. Set `transcripts: false` to skip the caption requests, so an extraction makes one request. A failed caption read adds `transcriptUnavailable` to the post's `warnings`.

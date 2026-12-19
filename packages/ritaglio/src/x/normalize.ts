@@ -1,11 +1,13 @@
 import { dateToIso, parse } from '../internal/parse'
 import { asRecord } from '../internal/record'
 import { XError } from './error'
-import { parseAttachments, type Attachment } from './payload'
+import { parseAttachments, parseBlockEntities, parseFacets, type Attachment, type Facet } from './payload'
 import type { XAuthor, XBlock, XInlineMark, XInlineSpan, XMedia, XPost, XTarget, XWarning } from './types'
 
 const HTTPS_URL_CANDIDATE_RE = /https:\/\/[^\s<>"']+/giu
 const URL_TRAILING_PUNCTUATION_RE = /[,.!?;:]+$/u
+const X_HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/
+const WORD_CHARACTER_RE = /[\p{L}\p{N}\p{M}_@#$]/u
 
 const CLOSING_PAIRS = new Map([
   [')', '('],
@@ -81,7 +83,7 @@ export function normalizeStatus(
     id: reference.id,
     postType: isArticle ? 'article' : isNote ? 'note' : 'post',
     canonicalUrl:
-      /^[A-Za-z0-9_]{1,15}$/.test(author.handle) && author.handle !== 'unknown'
+      X_HANDLE_RE.test(author.handle) && author.handle !== 'unknown'
         ? 'https://x.com/' + author.handle + '/status/' + reference.id
         : reference.canonicalUrl,
     author,
@@ -209,18 +211,13 @@ function normalizeArticle(
 }
 
 function normalizePost(tweet: Record<string, unknown>, blocks: XBlock[], warnings: XWarning[]): void {
-  const rawText = asRecord(tweet.rawText)
-  const raw = stringValue(rawText?.text) ?? stringValue(tweet.rawText)
-  const formatted = nonEmptyString(tweet.text)
-  const hasRichText = arrayOfRecords(rawText?.facets).some((facet) => facet.type === 'bold' || facet.type === 'italic')
-  // FxEmbed expands links and removes attachment placeholders in its plain text.
-  const text = hasRichText ? (raw ?? formatted) : (formatted ?? raw)
+  const body = postText(tweet, warnings)
 
-  if (!text) {
+  if (!body) {
     return
   }
 
-  const spans = normalizeFacets(text, text === raw ? rawText?.facets : [], warnings)
+  const { text, spans } = body
   const paragraphs = text.split(/\n{2,}/)
 
   let cursor = 0
@@ -334,19 +331,86 @@ function normalizeSpans(
     }
   }
 
+  for (const entity of parseBlockEntities(block.data)) {
+    const url = entityUrl(entity)
+
+    if (url && validRange(text, entity.start, entity.end - entity.start)) {
+      spans.push({ offset: entity.start, length: entity.end - entity.start, url })
+    }
+  }
+
   return withInferredHttpsLinks(text, spans)
 }
 
-function normalizeFacets(text: string, rawFacets: unknown, warnings: XWarning[]): XInlineSpan[] {
+/** A post's or quote's text, and its formatting and links. */
+function postText(
+  tweet: Record<string, unknown>,
+  warnings: XWarning[],
+  richText = true,
+): { text: string; spans: XInlineSpan[] } | undefined {
+  const rawText = asRecord(tweet.rawText)
+  const raw = stringValue(rawText?.text) ?? stringValue(tweet.rawText)
+  const formatted = nonEmptyString(tweet.text)
+  const facets = parseFacets(rawText?.facets)
+  const hasRichText = richText && facets.some((facet) => facet.type === 'bold' || facet.type === 'italic')
+  // FxEmbed expands links and removes attachment placeholders in its plain text.
+  const text = hasRichText ? (raw ?? formatted) : (formatted ?? raw)
+
+  if (!text) {
+    return undefined
+  }
+
+  const matching = text === raw ? facets : relocateEntities(raw ?? '', text, facets)
+
+  return { text, spans: normalizeFacets(text, matching, warnings) }
+}
+
+// The plain text's offsets differ from the raw text's, but a mention, hashtag or cashtag reads the same in both, so
+// each is found again after the one before it, as a whole word outside the expanded links.
+function relocateEntities(raw: string, text: string, facets: Facet[]): Facet[] {
+  const relocated: Facet[] = []
+  const links = [...text.matchAll(HTTPS_URL_CANDIDATE_RE)].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+  }))
+  const standsAlone = (start: number, end: number) =>
+    !WORD_CHARACTER_RE.test(text.charAt(start - 1)) &&
+    !WORD_CHARACTER_RE.test(text.charAt(end)) &&
+    !links.some((link) => link.start < end && start < link.end)
+
+  let cursor = 0
+
+  for (const facet of facets.toSorted((left, right) => left.start - right.start)) {
+    const label = raw.slice(facet.start, facet.end)
+
+    if (!entityUrl(facet) || !label) {
+      continue
+    }
+
+    let start = text.indexOf(label, cursor)
+
+    while (start >= 0 && !standsAlone(start, start + label.length)) {
+      start = text.indexOf(label, start + 1)
+    }
+
+    if (start < 0) {
+      continue
+    }
+
+    relocated.push({ ...facet, start, end: start + label.length })
+    cursor = start + label.length
+  }
+
+  return relocated
+}
+
+function normalizeFacets(text: string, facets: Facet[], warnings: XWarning[]): XInlineSpan[] {
   const spans: XInlineSpan[] = []
 
-  for (const facet of arrayOfRecords(rawFacets)) {
-    const type = stringValue(facet.type)?.toLowerCase()
-    const indices = Array.isArray(facet.indices) ? facet.indices : []
-    const start = numberValue(indices[0])
-    const end = numberValue(indices[1])
+  for (const facet of facets) {
+    const { type, start, end } = facet
 
-    if (start === undefined || end === undefined || !validRange(text, start, end - start)) {
+    if (!validRange(text, start, end - start)) {
       continue
     }
 
@@ -355,27 +419,44 @@ function normalizeFacets(text: string, rawFacets: unknown, warnings: XWarning[])
       continue
     }
 
-    if (type !== 'url') {
+    if (type === 'url') {
+      const url = facet.urls.map((candidate) => safeHttpsUrl(candidate)).find(Boolean)
+
+      if (url) {
+        spans.push({ offset: start, length: end - start, url })
+      } else if (facet.urls.length > 0) {
+        warnings.push('unsafeLinkDropped')
+      }
+
       continue
     }
 
-    const original = asRecord(facet.original)
-    const candidates = [
-      facet.replacement,
-      typeof facet.original === 'string' ? facet.original : undefined,
-      original?.expandedUrl,
-      original?.url,
-    ]
-    const url = candidates.map((candidate) => safeHttpsUrl(candidate)).find(Boolean)
+    const url = entityUrl(facet)
 
     if (url) {
       spans.push({ offset: start, length: end - start, url })
-    } else if (candidates.some((candidate) => nonEmptyString(candidate))) {
-      warnings.push('unsafeLinkDropped')
     }
   }
 
   return withInferredHttpsLinks(text, spans)
+}
+
+/** Where X links a mention, hashtag or cashtag. */
+function entityUrl({ type, value }: Facet): string | undefined {
+  if (!value) {
+    return undefined
+  }
+
+  switch (type) {
+    case 'mention':
+      return X_HANDLE_RE.test(value) ? 'https://x.com/' + value : undefined
+    case 'hashtag':
+      return 'https://x.com/hashtag/' + encodeURIComponent(value)
+    case 'symbol':
+      return 'https://x.com/search?q=' + encodeURIComponent('$' + value) + '&src=cashtag_click'
+    default:
+      return undefined
+  }
 }
 
 function withInferredHttpsLinks(text: string, spans: XInlineSpan[]): XInlineSpan[] {
@@ -551,12 +632,14 @@ function normalizeQuote(
   playlists?: Map<XMedia, string>,
 ): XPost['quote'] | undefined {
   const quote = asRecord(rawQuote)
-  const text = nonEmptyString(quote?.text)
 
   if (!quote) {
     return undefined
   }
 
+  // FxEmbed's quote text keeps its expanded links, so a quote never falls back to raw text for bold or italic.
+  const body = postText(quote, warnings, false)
+  const text = body?.text
   const media: XMedia[] = []
 
   normalizeRootMedia(quote, media, warnings, playlists)
@@ -570,7 +653,7 @@ function normalizeQuote(
   const normalized: NonNullable<XPost['quote']> = {
     author,
     text: text ?? '',
-    spans: withInferredHttpsLinks(text ?? '', []),
+    spans: body?.spans ?? [],
     media: deduplicateMedia(media),
   }
 
