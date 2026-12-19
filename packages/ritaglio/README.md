@@ -478,6 +478,7 @@ The default `mode: 'thread'` includes the author's own replies. Use `mode: 'post
 - FxEmbed can return a partial thread and has no completeness marker.
 - A deleted or protected post throws `unavailable`, including HTTP 401 and 403. A root post with nothing to render throws `unsupportedContent`.
 - Images link to the image file. Videos have a direct link and a poster image when one exists. Video links are in `links`.
+- Mentions, hashtags, and cashtags that X links become links in `markdown` and `links`: `@handle` to `https://x.com/handle`, `#tag` to its hashtag page, and `$TICKER` to X's cashtag search. Text X did not link stays plain.
 
 </details>
 
