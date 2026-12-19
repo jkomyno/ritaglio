@@ -1,5 +1,16 @@
 # ritaglio
 
+## 0.7.0
+
+### Minor Changes
+
+- 53af7db: `ritaglio/x` now reads video transcripts by default, so a post with a video returns its spoken words in `posts[].media[].transcript` without an option. Set `transcripts: false` to skip the caption requests and make a single request again. In `markdown`, a transcript is now a labelled blockquote under its video link, and each paragraph starts with a bold timestamp.
+- 083fd0d: `ritaglio/x` now links the mentions, hashtags, and cashtags X links, in posts, quoted posts, and articles. In `markdown`, `@handle` links to `https://x.com/handle`, `#tag` to its hashtag page, and `$TICKER` to X's cashtag search, and `links` includes them. Text X did not mark as an entity stays plain.
+
+### Patch Changes
+
+- b69a444: `ritaglio/x` now renders a post's bulleted and numbered lines as list items, as `unorderedListItem` and `orderedListItem` blocks and as a Markdown list, instead of one paragraph with escaped markers. A numbered line becomes a list item only when the count starts at 1 and goes up by one.
+
 ## 0.6.2
 
 ### Patch Changes
