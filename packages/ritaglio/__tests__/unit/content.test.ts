@@ -251,3 +251,39 @@ test('links mentions in quoted posts and article blocks', async () => {
   )
   expect(article.posts[0]?.warnings).toEqual([])
 })
+
+test('renders the lines of a post that start with a bullet or a count as list items', async () => {
+  const text = 'Follow:\n- @poteto (grokbot)\n• Plain\n\nSteps:\n1) one\n2) two\n\n5. not a list\n\nwho else?'
+  const { markdown, posts } = await extract({
+    text,
+    raw_text: { text, facets: [{ type: 'mention', indices: [10, 17], original: 'poteto' }] },
+  })
+
+  expect(posts[0]?.blocks.map((block) => block.type)).toEqual([
+    'paragraph',
+    'unorderedListItem',
+    'unorderedListItem',
+    'paragraph',
+    'orderedListItem',
+    'orderedListItem',
+    'paragraph',
+    'paragraph',
+  ])
+  expect(markdown).toStartWith(
+    'Follow:\n\n- [@poteto](<https://x.com/poteto>) (grokbot)\n- Plain\n\nSteps:\n\n1. one\n1. two\n\n5\\. not a list\n\nwho else?\n',
+  )
+  expect(renderToHtml(markdown)).toContain('<ul>')
+  expect(renderToHtml(markdown)).toContain('<ol>')
+})
+
+test('keeps list items as text and clips formatting to them', async () => {
+  const text = 'Steps:\n1. Install\n- - -\n• # Title'
+  const { markdown } = await extract({
+    is_note_tweet: true,
+    raw_text: { text, facets: [{ type: 'bold', indices: [7, 17] }] },
+  })
+
+  expect(markdown).toStartWith('Steps:\n\n1. **Install**\n- \\- -\n- \\# Title\n')
+  expect(renderToHtml(markdown)).not.toContain('<hr')
+  expect(renderToHtml(markdown)).not.toContain('<h1')
+})

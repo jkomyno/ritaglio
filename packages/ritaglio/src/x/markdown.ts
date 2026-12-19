@@ -116,9 +116,9 @@ function renderBlock(block: XBlock): string {
     case 'heading':
       return `${'#'.repeat(block.level ?? 2)} ${content}`
     case 'orderedListItem':
-      return renderListItem('1. ', block.depth ?? 0, content)
+      return renderListItem('1. ', block.depth ?? 0, escapeLineLeadingBlockMarker(content))
     case 'unorderedListItem':
-      return renderListItem('- ', block.depth ?? 0, content)
+      return renderListItem('- ', block.depth ?? 0, escapeLineLeadingBlockMarker(content))
     case 'blockquote':
       return content
         .split('\n')

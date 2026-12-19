@@ -12,6 +12,7 @@ Settings: `mode` (`'thread'` by default, or `'post'`) and `transcripts` (`true` 
 - Ritaglio puts the IDs of same-author replies it cannot render in `skippedPostIds`.
 - FxEmbed can return a partial thread and offers no completeness marker.
 - A deleted or protected post throws `unavailable`, including HTTP 401 and 403. A root post with nothing to render throws `unsupportedContent`.
+- Lines of a post that start with a bullet (`-`, `*`, `+`, `•`) or count up from 1 are list items in `blocks` and `markdown`.
 - Mentions, hashtags, and cashtags that X links are links in `markdown` and `links`, to `https://x.com/handle`, the hashtag page, or X's cashtag search.
 - `classify(url)` returns the post `id` and, when the URL has one, the `handle`, without a request.
 
