@@ -1,7 +1,7 @@
 import { DomUtils, parseDocument } from 'htmlparser2'
 import { salaryOf, salaryPeriodOf } from '../../internal/job-facts'
 import { array, number, object, string, transform, withDefault } from '../../internal/parse'
-import { api, type Reader } from '../readers'
+import { all, api, page, type PageExtractor, type Reader } from '../readers'
 
 const text = transform(string, (value) => value.trim() || undefined)
 const optionalText = withDefault(text, undefined)
@@ -20,7 +20,7 @@ const posting = object({
 })
 
 /** Greenhouse's Job Board API, which serves each posting with its company, offices, and pay ranges. */
-export const greenhouse: Reader = api(
+const greenhouseApi: Reader = api(
   ({ company = '', id = '' }) =>
     'https://boards-api.greenhouse.io/v1/boards/' +
     encodeURIComponent(company) +
@@ -48,3 +48,8 @@ export const greenhouse: Reader = api(
     }
   },
 )
+
+/** The posting's page, whose preview image is the logo of the company's board. The API has no logo. */
+const boardLogo: PageExtractor = (board) => ({ companyLogoUrl: board.meta('og:image') })
+
+export const greenhouse: Reader = all(greenhouseApi, page(boardLogo))

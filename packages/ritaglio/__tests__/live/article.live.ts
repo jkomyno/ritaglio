@@ -44,7 +44,7 @@ test.each([
     url: 'https://cintu07.github.io/posts/batch-invariance/',
     title: 'why speculative decoding changed my output',
     passages: ['## floats care about order', '## the receipts', '![fig. 1:'],
-    authors: ['Pawan Kalyan'],
+    authors: ['Pavan Kalyan'],
     publishedAt: '2026-10-26',
   },
   {

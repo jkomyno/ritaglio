@@ -826,8 +826,8 @@ Pass a posting URL from a job board, or a company's own careers page. Ritaglio r
 | Board             | Posting URL                                                  | Read from                                                     |
 | ----------------- | ------------------------------------------------------------ | ------------------------------------------------------------- |
 | `ashby`           | `jobs.ashbyhq.com/{company}/{id}`                            | The page's `JobPosting`                                       |
-| `gem`             | `jobs.gem.com/{company}/{id}`                                | The page's description                                        |
-| `greenhouse`      | `job-boards.greenhouse.io/{company}/jobs/{id}`, or `boards.` | The Job Board API                                             |
+| `gem`             | `jobs.gem.com/{company}/{id}`                                | The page's description, and its preview image for the logo    |
+| `greenhouse`      | `job-boards.greenhouse.io/{company}/jobs/{id}`, or `boards.` | The Job Board API, and the page's preview image for the logo  |
 | `lever`           | `jobs.lever.co/{company}/{id}`, or `jobs.eu.`                | The postings API, and the page's `JobPosting` for the company |
 | `recruitee`       | `{company}.recruitee.com/o/{slug}`                           | The careers site API                                          |
 | `smartrecruiters` | `jobs.smartrecruiters.com/{company}/{id}`                    | The Posting API                                               |
@@ -845,7 +845,7 @@ Any other URL is read as a company's careers page, such as one on a board's cust
 | `company`        | `string \| undefined`                                                                | The hiring company, as the board names it. Workday names the legal entity.                       |
 | `companyLogoUrl` | `string \| undefined`                                                                |                                                                                                  |
 | `locations`      | `string[]`                                                                           | Places the job is based in, in the board's order. Empty when the posting names none.             |
-| `workplace`      | `'onSite' \| 'hybrid' \| 'remote' \| undefined`                                      | Only when the board states it.                                                                   |
+| `workplace`      | `'onSite' \| 'hybrid' \| 'remote' \| undefined`                                      | When the board states it, or a place names it, as in `Remote - EMEA`.                            |
 | `employment`     | `'fullTime' \| 'partTime' \| 'contract' \| 'temporary' \| 'internship' \| undefined` |                                                                                                  |
 | `department`     | `string \| undefined`                                                                | The team or department.                                                                          |
 | `salary`         | `JobSalary \| undefined`                                                             | `text` always, and `currency` (ISO 4217), `min`, `max`, and `period` when the board states them. |
@@ -861,7 +861,8 @@ Any other URL is read as a company's careers page, such as one on a board's cust
 - Each request is anonymous. Lever and Workable take two: Lever's API does not name the company, and Workable names it in the account.
 - A removed posting throws `unavailable`.
 - `workplace` and `employment` read each board's own labels, such as `TELECOMMUTE`, `on_site`, `FullTime`, or `fulltime_permanent`. A label Ritaglio does not know leaves the field absent.
-- A salary a board only shows as text, such as Wellfound's `$244k – $305k`, keeps that text and its figures.
+- A salary a board only shows as text, such as Wellfound's `$244k – $305k`, keeps that text and its figures. When the board states no pay, the first range on a line of the text that speaks of salary, pay, or compensation is the salary, with the period the line names.
+- The `Posted` and `Closes` lines of `markdown` show the date alone. The fields keep the time a board states.
 
 </details>
 

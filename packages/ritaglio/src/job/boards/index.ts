@@ -1,4 +1,5 @@
 import { all, declaredPage } from '../readers'
+import { gem } from './gem'
 import { greenhouse } from './greenhouse'
 import { lever } from './lever'
 import { recruitee } from './recruitee'
@@ -15,7 +16,7 @@ import type { JobBoard } from '../url'
  */
 export const BOARD_READERS: { readonly [B in JobBoard]: Reader } = {
   ashby: declaredPage,
-  gem: declaredPage,
+  gem,
   greenhouse,
   // The API states workplace, team, and pay. The page's `JobPosting` names the company.
   lever: all(lever, declaredPage),

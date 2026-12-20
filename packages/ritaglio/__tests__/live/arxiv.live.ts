@@ -60,14 +60,20 @@ test.each(papers)(
 
     expect(formula?.sourceUrl).toStartWith('https://arxiv.org/html/' + id + '#')
     expect(formula?.mathml).toStartWith('<math')
-    expect(paper.markdown).toContain('$$\n' + formula?.markdownTex + '\n$$\n')
     expect(paper.formulas).toHaveLength(count)
-    expect(
-      paper.formulas.map((item) => ({
-        tex: item.markdownTex?.trim().replace(/\s+/g, ' '),
-        display: item.display,
-      })),
-    ).toEqual(renderMarkdownMath(paper.markdown))
+
+    // Every formula in the Markdown renders. The cells of an aligned equation, which are formulas of their own, share
+    // one display block there, with the equation number as `\tag`.
+    const rendered = renderMarkdownMath(paper.markdown)
+    const blocks = rendered.filter((item) => item.display).map((item) => item.tex)
+
+    expect(blocks.some((block) => block.includes(formula?.markdownTex?.trim().replace(/\s+/g, ' ') ?? '-'))).toBe(true)
+
+    for (const item of paper.formulas.filter((entry) => entry.markdownTex)) {
+      const cell = item.markdownTex?.trim().replace(/\s+/g, ' ') ?? ''
+
+      expect(rendered.some((entry) => entry.tex.includes(cell))).toBe(true)
+    }
   },
   30000,
 )
