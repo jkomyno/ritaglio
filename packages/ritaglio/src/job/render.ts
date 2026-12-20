@@ -5,6 +5,8 @@ import { compact } from '../internal/record'
 import { JobError } from './error'
 
 import type { ExtractionEnvelope } from '../internal/extraction'
+import { salaryInText, workplaceOfPlaces } from '../internal/job-facts'
+
 import type { JobEmployment, JobFacts, JobWorkplace } from '../internal/job-facts'
 import type { Finding } from './readers'
 import type { JobBoard } from './url'
@@ -37,8 +39,8 @@ const FACT_LINES: readonly (readonly [label: string, value: (facts: JobFacts) =>
   ['Employment', (facts) => facts.employment && EMPLOYMENT_LABELS[facts.employment]],
   ['Department', (facts) => facts.department],
   ['Salary', (facts) => facts.salary?.text],
-  ['Posted', (facts) => facts.publishedAt],
-  ['Closes', (facts) => facts.validThrough],
+  ['Posted', (facts) => facts.publishedAt?.slice(0, 10)],
+  ['Closes', (facts) => facts.validThrough?.slice(0, 10)],
 ]
 
 /**
@@ -63,18 +65,20 @@ export function jobExtraction(finding: Finding, url: string, board: JobBoard | u
     throw new JobError('invalidDocument', 'The page declares no job posting.')
   }
 
-  const job: JobFacts = compact({
-    ...facts,
-    locations,
-    publishedAt: isoDate(facts.publishedAt),
-    validThrough: isoDate(facts.validThrough),
-  })
   const content = renderContent(parseDocument(html).children, canonicalUrl, canonicalUrl, title)
 
   if (!content.markdown.trim()) {
     throw new JobError('invalidDocument', 'The job posting has no text.')
   }
 
+  const job: JobFacts = compact({
+    ...facts,
+    locations,
+    workplace: facts.workplace ?? workplaceOfPlaces(locations),
+    salary: facts.salary ?? salaryInText(content.markdown.replaceAll('**', '')),
+    publishedAt: isoDate(facts.publishedAt),
+    validThrough: isoDate(facts.validThrough),
+  })
   const lines = FACT_LINES.flatMap(([label, value]) => {
     const shown = value(job)
 

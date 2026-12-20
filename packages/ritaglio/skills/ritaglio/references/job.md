@@ -8,5 +8,6 @@ Fields beyond the shared ones: `board` (absent for a careers page), `company`, `
 - A careers page must declare a schema.org `JobPosting`, or `extractJob` throws `invalidDocument`.
 - `markdown` opens with the title and a list of the facts, so a reader of the text alone sees them.
 - `publishedAt` and `validThrough` are ISO 8601: a calendar date stays a date, and a timestamp is in UTC.
+- `salary` comes from the board, or else from a line of the text about pay, such as "Base salary range: $160,000 - $250,000 USD". `workplace` comes from the board, or else from a place such as `Remote - EMEA`.
 - `company` is the board's name for the employer. Workday names the legal entity, such as a subsidiary.
 - A removed posting throws `unavailable`.

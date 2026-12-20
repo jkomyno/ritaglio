@@ -101,10 +101,14 @@ test('names every board it routes, and routes a careers page on a company domain
   expect(classify('https://job-boards.greenhouse.io/planetscale')?.source).toBe('article')
 })
 
-test('reads a Greenhouse posting from the Job Board API, with its company, offices, department, and pay', async () => {
+test('reads a Greenhouse posting from the Job Board API, with its company, offices, department, and pay, and its logo from the page', async () => {
   const { fetch, requested } = serve({
     'https://boards-api.greenhouse.io/v1/boards/planetscale/jobs/4052805009?pay_transparency=true': () =>
       json('greenhouse-posting.json'),
+    'https://job-boards.greenhouse.io/planetscale/jobs/4052805009': () =>
+      html(
+        '<html><head><meta property="og:image" content="https://cdn.greenhouse.io/logos/planetscale.png"/><title>Solutions Engineer</title></head><body><div id="app"></div></body></html>',
+      ),
   })
   const job = await extractJob('https://job-boards.greenhouse.io/planetscale/jobs/4052805009', { fetch })
 
@@ -113,17 +117,51 @@ test('reads a Greenhouse posting from the Job Board API, with its company, offic
     board: 'greenhouse',
     title: 'Solutions Engineer',
     company: 'PlanetScale',
+    companyLogoUrl: 'https://cdn.greenhouse.io/logos/planetscale.png',
     locations: ['Remote - EMEA', 'Remote - NA'],
+    workplace: 'remote',
     department: 'Sales',
     salary: { text: '$160,000 – $250,000 per year', currency: 'USD', min: 160000, max: 250000, period: 'year' },
     publishedAt: '2025-10-29T19:35:39.000Z',
     canonicalUrl: 'https://job-boards.greenhouse.io/planetscale/jobs/4052805009',
   })
   expect(job.markdown).toStartWith(
-    '# Solutions Engineer\n\n- **Company:** PlanetScale\n- **Location:** Remote - EMEA; Remote - NA\n- **Department:** Sales\n- **Salary:** $160,000 – $250,000 per year\n- **Posted:** 2025-10-29T19:35:39.000Z\n\nPlease note',
+    '# Solutions Engineer\n\n- **Company:** PlanetScale\n- **Location:** Remote - EMEA; Remote - NA\n- **Workplace:** Remote\n- **Department:** Sales\n- **Salary:** $160,000 – $250,000 per year\n- **Posted:** 2025-10-29\n\nPlease note',
   )
   expect(job.markdown).not.toContain('&lt;')
-  expect(requested).toHaveLength(1)
+  expect(requested).toHaveLength(2)
+})
+
+test('reads the pay a posting states only in its text', async () => {
+  // No pay ranges, and a range that is not pay before the line about pay. Greenhouse escapes the posting's markup once
+  // more.
+  const posting = JSON.stringify(
+    JSON.parse(await fixture('job/greenhouse-posting.json').text(), (key: string, value: unknown): unknown =>
+      key === 'pay_input_ranges'
+        ? []
+        : key === 'content'
+          ? '&lt;p&gt;We raised $100 - $200 million.&lt;/p&gt;' +
+            String(value).replace('$250,000 USD', '$250,000 USD annually')
+          : value,
+    ),
+  )
+  const { fetch } = serve({
+    'https://boards-api.greenhouse.io/v1/boards/planetscale/jobs/4052805009?pay_transparency=true': () =>
+      new Response(posting, { headers: { 'content-type': 'application/json' } }),
+    'https://job-boards.greenhouse.io/planetscale/jobs/4052805009': () =>
+      html(
+        '<html><head><meta property="og:image" content="https://cdn.greenhouse.io/logos/planetscale.png"/><title>Solutions Engineer</title></head><body><div id="app"></div></body></html>',
+      ),
+  })
+  const job = await extractJob('https://job-boards.greenhouse.io/planetscale/jobs/4052805009', { fetch })
+
+  expect(job.salary).toEqual({
+    text: '$160,000 - $250,000 USD',
+    currency: 'USD',
+    min: 160000,
+    max: 250000,
+    period: 'year',
+  })
 })
 
 test('reads a Lever posting from its API, and the company from the page it declares a JobPosting on', async () => {
@@ -271,7 +309,12 @@ test('reads a Gem posting from the description its page declares', async () => {
     fetch: serve({ [url]: async () => html(await fixture('article/gem-job-posting.html').text()) }).fetch,
   })
 
-  expect(job).toMatchObject({ board: 'gem', title: 'Software Engineer - AI Infrastructure', locations: [] })
+  expect(job).toMatchObject({
+    board: 'gem',
+    title: 'Software Engineer - AI Infrastructure',
+    companyLogoUrl: 'https://usercontent.zscdn.net/assets/8479ce2541d948f7f9d081b894cad605-1746023557.png',
+    locations: [],
+  })
   expect(job.markdown).toContain('\n\n## Requirements\n\n- Strong software engineering fundamentals')
 })
 
@@ -366,6 +409,10 @@ test('extract routes a board URL to the job reader, and a careers page keeps its
   const { fetch } = serve({
     'https://boards-api.greenhouse.io/v1/boards/planetscale/jobs/4052805009?pay_transparency=true': () =>
       json('greenhouse-posting.json'),
+    'https://job-boards.greenhouse.io/planetscale/jobs/4052805009': () =>
+      html(
+        '<html><head><meta property="og:image" content="https://cdn.greenhouse.io/logos/planetscale.png"/><title>Solutions Engineer</title></head><body><div id="app"></div></body></html>',
+      ),
     'https://example.com/careers/1': () =>
       careersPage({
         '@type': 'JobPosting',

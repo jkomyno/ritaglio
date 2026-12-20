@@ -154,6 +154,31 @@ export function salaryOf(
   }
 }
 
+/** A range of pay in prose, such as `$160,000 - $250,000 USD` or `€60k to €75k`. */
+const PAY_RANGE = /[$€£¥₹]\s?\d[\d,.]*\s?[km]?\b\s*(?:-|–|—|to)\s*[$€£¥₹]?\s?\d[\d,.]*\s?[km]?\b(?:\s?[A-Z]{3}\b)?/i
+
+/** Words that make a line about pay, so a range of funding or revenue elsewhere is not read as one. */
+const PAY_WORDS = /\b(?:salary|pay|compensation|wage|OTE)\b/i
+
+/**
+ * The pay a posting states only in its text: the first range on a line that speaks of pay, such as "Base salary
+ * range: $160,000 - $250,000 USD". Its period is the one the line names, as in "annual" or "per hour".
+ */
+export function salaryInText(text: string): JobSalary | undefined {
+  const line = text.split('\n').find((candidate) => PAY_WORDS.test(candidate) && PAY_RANGE.test(candidate))
+  const range = line && PAY_RANGE.exec(line)?.[0]
+  const period =
+    line && /\b(hourly|daily|weekly|monthly|yearly|annual(?:ly)?|per (?:hour|day|week|month|year))\b/i.exec(line)?.[1]
+  const salary = salaryFromText(range)
+
+  return salary && { ...salary, ...(salaryPeriodOf(period) && { period: salaryPeriodOf(period) }) }
+}
+
+/** The workplace that places name, as Greenhouse's "Remote - EMEA" or "Hybrid" do. The first place that names one wins. */
+export function workplaceOfPlaces(locations: readonly string[]): JobWorkplace | undefined {
+  return locations.map((location) => workplaceOf(location.split(/[\s,(–-]/)[0])).find(Boolean)
+}
+
 /** A salary a board shows only as text, such as `$244k – $305k`. The figures are read when the text is that simple. */
 export function salaryFromText(text: string | undefined): JobSalary | undefined {
   const shown = text?.replace(/\s+/g, ' ').trim()
