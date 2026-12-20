@@ -1,0 +1,51 @@
+{
+  "absolute_url": "https://job-boards.greenhouse.io/planetscale/jobs/4052805009",
+  "internal_job_id": 4035970009,
+  "location": {
+    "name": "Remote - EMEA, Remote - NA"
+  },
+  "id": 4052805009,
+  "updated_at": "2026-11-12T12:33:06-05:00",
+  "requisition_id": "13",
+  "title": "Solutions Engineer",
+  "pay_input_ranges": [
+    {
+      "min_cents": 16000000,
+      "max_cents": 25000000,
+      "currency_type": "USD",
+      "title": "Annual Base Salary Range",
+      "blurb": ""
+    }
+  ],
+  "company_name": "PlanetScale",
+  "first_published": "2025-10-29T15:35:39-04:00",
+  "language": "en",
+  "application_deadline": null,
+  "content": "&lt;p&gt;Please note that all communications regarding this position will be sent exclusively from an email address ending in @planetscale.com Any correspondence relating to this role will only originate from this domain.&lt;/p&gt;\n&lt;p&gt;PlanetScale is growing rapidly and reinventing the transactional database market. The PlanetScale platform offers both Postgres and Vitess clusters. Vitess, an open-source database clustering system for horizontal scaling of MySQL, enables businesses to efficiently handle large-scale data workloads — without sacrificing developer experience.&lt;/p&gt;\n&lt;p&gt;PlanetScale is backed with over $100M in venture financing from top-tier VCs including a16z, Kleiner Perkins, SignalFire, and Insight Venture Partners. And we serve some of the most innovative companies in the world such as Block, Anysphere (Cursor), MyFitnessPal, Etsy, Kick, and thousands more. Our customers entrust us with what is often their most precious digital asset, their data, so the stakes couldn&#39;t be higher. We&#39;re looking for early members of our Sales team that can form deep partnerships with our prospects and customers to help them adopt and succeed on the next generation of database infrastructure.&lt;/p&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;h2&gt;What&#39;s the job to be done?&lt;/h2&gt;\n&lt;ul&gt;\n&lt;li&gt;Partner with Sales and Customer Engineering throughout the pre-sales and post-sales journey as the technical expert helping customers solve their most challenging database problems.&lt;/li&gt;\n&lt;li&gt;Lead technical discovery to match customers’ business and technical objectives with PlanetScale’s offerings.&lt;/li&gt;\n&lt;li&gt;Design and execute proof of value timelines that deliver on agreed upon business outcomes and success criteria.&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;Design database migration strategies and work hands-on with customers to execute migrations to PlanetScale&#39;s PostgreSQL and Vitess platforms.&lt;/li&gt;\n&lt;li&gt;Assess workloads, analyze performance requirements, and recommend architecture, sizing, and optimization strategies.&lt;/li&gt;\n&lt;li&gt;Build tools, scripts, and automation that accelerate migrations and improve customer onboarding.&lt;/li&gt;\n&lt;li&gt;Create educational content including documentation, guides, blog posts, workshops, and videos.&lt;/li&gt;\n&lt;li&gt;Collaborate with Product and Engineering teams to advocate for customer needs and shape the platform.&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;h2&gt;These attributes best describe you…&lt;/h2&gt;\n&lt;ul&gt;\n&lt;li&gt;You have deep expertise in database systems including replication, high availability, sharding, performance tuning, and migration strategies.&lt;/li&gt;\n&lt;li&gt;You&#39;re equally comfortable presenting architecture designs to executives and writing scripts to automate migration tasks.&lt;/li&gt;\n&lt;li&gt;You thrive in customer-facing situations and translate technical concepts into business value for diverse audiences.&lt;/li&gt;\n&lt;li&gt;You&#39;re self-motivated and can manage multiple engagements simultaneously with minimal oversight.&lt;/li&gt;\n&lt;li&gt;You enjoy creating content and sharing knowledge through various formats.&lt;/li&gt;\n&lt;li&gt;You&#39;re comfortable with occasional travel (less than 20%).&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;h2&gt;What you will need&lt;/h2&gt;\n&lt;ul&gt;\n&lt;li&gt;5+ years of hands-on experience with MySQL or PostgreSQL in production, including operations, performance tuning, and troubleshooting&amp;nbsp;OR&lt;/li&gt;\n&lt;li&gt;5+ years of experience supporting customers with MySQL or PostgreSQL workloads where you advised on operations, performance tuning, and troubleshooting&lt;/li&gt;\n&lt;li&gt;Experience working with at least one major cloud provider (AWS, GCP, Azure, or OCI)&lt;/li&gt;\n&lt;li&gt;Proven success in customer-facing technical roles such as Solutions Architect, Sales Engineer, or Technical Account Manager&lt;/li&gt;\n&lt;li&gt;Strong understanding of database migration strategies and tooling&lt;/li&gt;\n&lt;li&gt;Experience evaluating database solutions including architecture reviews, capacity planning, and performance analysis&lt;/li&gt;\n&lt;li&gt;Ability to write scripts and tools in Python, Go, or JavaScript&lt;/li&gt;\n&lt;li&gt;Experience creating technical content such as documentation, tutorials, or blog posts&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;h2&gt;What else will help you be successful&lt;/h2&gt;\n&lt;ul&gt;\n&lt;li&gt;Experience with AWS Database Migration Service (DMS) or logical replication tools&lt;/li&gt;\n&lt;li&gt;Knowledge of Vitess, database sharding, or distributed database systems&lt;/li&gt;\n&lt;li&gt;Familiarity with Kubernetes and cloud-native architectures&lt;/li&gt;\n&lt;li&gt;Experience with infrastructure-as-code tools like Terraform or CloudFormation&lt;/li&gt;\n&lt;li&gt;Contributions to open-source projects or active participation in database communities&lt;/li&gt;\n&lt;li&gt;Public speaking experience at conferences or meetups&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;h2&gt;Why PlanetScale&lt;/h2&gt;\n&lt;p&gt;We&#39;re redefining how high-growth companies manage data at scale—and we work with some of the most exciting brands in gaming, consumer tech, and B2B SaaS. As a Solutions Engineer, you&#39;ll guide customers through transformational database migrations and help them unlock the full power of PlanetScale&#39;s platform.&lt;/p&gt;\n&lt;p&gt;PlanetScale is a profitable company with a philosophy centered around building small teams of p99 individuals and is recognized as one of the fastest growing companies in America.&lt;/p&gt;\n&lt;p&gt;At PlanetScale we believe in supporting people to do their best work and thrive no matter the location. Our mission is to build a diverse, equitable, and inclusive company. We strive to build an inclusive environment where all people feel that they are equally respected and valued, whether they are a candidate or an employee. We welcome applicants of any educational background, gender identity and expression, sexual orientation, religion, ethnicity, age, citizenship, socioeconomic status, disability, pregnancy status, and veteran status.&lt;/p&gt;\n&lt;p&gt;If you have a disability, please let us know if there&#39;s any way we can make the interview process better for you; we&#39;re happy to accommodate!&lt;/p&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;h2&gt;Total Compensation and Pay Transparency&lt;/h2&gt;\n&lt;p&gt;An employee&#39;s total compensation consists of base salary + variable comp where appropriate + benefits + equity. A member of our Talent Acquisition team will be happy to answer any further questions when we engage with you to begin the interview process.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;Base salary range:&lt;/strong&gt; $160,000 - $250,000 USD&lt;/p&gt;",
+  "departments": [
+    {
+      "id": 4007220009,
+      "name": "Sales",
+      "child_ids": [],
+      "parent_id": 4006053009
+    }
+  ],
+  "offices": [
+    {
+      "id": 4007380009,
+      "name": "Remote - EMEA",
+      "location": null,
+      "child_ids": [],
+      "parent_id": 4006143009
+    },
+    {
+      "id": 4007382009,
+      "name": "Remote - NA",
+      "location": null,
+      "child_ids": [],
+      "parent_id": 4006143009
+    }
+  ],
+  "ai_disclaimer": null,
+  "include_ai_disclaimer": null
+}

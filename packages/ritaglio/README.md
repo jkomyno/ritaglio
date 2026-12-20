@@ -131,7 +131,8 @@ Ritaglio selects the first source that accepts the URL.
 | 5     | `arxiv`       | `https://` on `arxiv.org` (with or without `www.`): `/abs/{id}`, `/html/{id}`, or `/pdf/{id}`, with an optional `v{n}` and, for PDF, `.pdf`                                                           | `arxiv:{id}` or `arxiv:{id}v{n}`                                                                   |
 | 6     | `github`      | `https://` on `github.com` (with or without `www.`): a repository root, `/{owner}/{name}/issues/{number}`, or `/{owner}/{name}/pull/{number}`.                                                        | `github:{owner}/{name}` in lowercase, plus the issue or PR path and any supported comment fragment |
 | 7     | `huggingface` | `https://huggingface.co/{id}` for a model, `https://huggingface.co/datasets/{id}` for a dataset. `{id}` is `{owner}/{name}` or `{name}`                                                               | `huggingface:{model or dataset}:{id}`                                                              |
-| 8     | `article`     | Any other `http://` or `https://` URL without a user name or password                                                                                                                                 | `article:` and the URL without its fragment or tracking parameters                                 |
+| 8     | `job`         | `https://` posting URLs on Ashby, Gem, Greenhouse, Lever, Recruitee, SmartRecruiters, Teamtailor, Wellfound, Workable, Workday, and Y Combinator. See [job postings](#job-postings)                   | `job:{board}:` and the posting's path, as `job:greenhouse:{company}/{id}`                          |
+| 9     | `article`     | Any other `http://` or `https://` URL without a user name or password                                                                                                                                 | `article:` and the URL without its fragment or tracking parameters                                 |
 
 Hacker News accepts HTTP and HTTPS item permalinks. Other dedicated sources require HTTPS. The article reader also handles unmatched paths such as Hugging Face Spaces and YouTube channels.
 
@@ -347,6 +348,7 @@ Import a source subpath to call that source directly and get its result type. Th
 | `ritaglio/arxiv`       | `extractArxiv`                                 | `ArxivExtraction`                              | `ArxivError`       | `ARXIV_ERROR_CODES`       |
 | `ritaglio/github`      | `extractGitHub`, `extractGitHubWorkItem`       | `GitHubExtraction`, `GitHubWorkItemExtraction` | `GitHubError`      | `GITHUB_ERROR_CODES`      |
 | `ritaglio/huggingface` | `extractHuggingFace`                           | `HuggingFaceExtraction`                        | `HuggingFaceError` | `HUGGINGFACE_ERROR_CODES` |
+| `ritaglio/job`         | `extractJob`                                   | `JobExtraction`                                | `JobError`         | `JOB_ERROR_CODES`         |
 | `ritaglio/discovery`   | `discover`, `linkProvider`, `openAlexProvider` | `DiscoveryResult`                              |                    |                           |
 | `ritaglio/schema`      | `parseExtraction`                              | Schema output                                  | `SchemaError`      | `SCHEMA_ERROR_CODES`      |
 | `ritaglio/errors`      | `isRitaglioError`                              |                                                | `RitaglioError`    | `ERROR_CODES`             |
@@ -389,13 +391,16 @@ Ritaglio reads the publisher's HTML without running JavaScript. To request Markd
 | `language`      | `string \| undefined`                |                                                                                                                                         |
 | `description`   | `string \| undefined`                |                                                                                                                                         |
 | `thumbnailUrl`  | `string \| undefined`                |                                                                                                                                         |
-| `bodyFrom`      | `'page' \| 'feed'`                   | Whether the body came from the page or from a matching RSS or Atom entry.                                                               |
+| `bodyFrom`      | `'page' \| 'feed' \| 'declared'`     | Whether the body came from the page, from a matching RSS or Atom entry, or from text the page declares outside its body.                |
 | `feedUrl`       | `string \| undefined`                | The feed the page advertises.                                                                                                           |
 | `declaredLinks` | `ArticleDeclaredLink[] \| undefined` | Up to 20 documentation or API links from the HTTP `Link` header or HTML head. Each has a `url`, `relations`, and optional media `type`. |
+| `job`           | `JobFacts \| undefined`              | What a `JobPosting` the page declares states about the job, as on a company's own careers page. See [job postings](#job-postings).      |
 
 `citationUrl` equals `canonicalUrl`, the page's declared canonical URL. `title` falls back to `canonicalUrl` when the page has no title, and then `markdown` has no title heading.
 
 With the default `feed: 'auto'`, Ritaglio reads an advertised feed when the page body is shorter than 320 Markdown characters. Use `'prefer'` to use a matching feed entry whenever there is one. Use `'off'` to skip the feed.
+
+Some pages draw their body with JavaScript, as job boards such as Ashby and Gem do. Ritaglio then reads the text the page declares instead, and sets `bodyFrom` to `'declared'`. A schema.org `JobPosting` in the page's JSON-LD replaces the page body when it is at least half as long, because it is the whole posting without the page's header and application form. A description of at least 200 words replaces a page body shorter than 320 Markdown characters. A `JobPosting` also gives `datePosted` as `publishedAt` and its hiring organization as the author when the page names none, whichever body Ritaglio keeps.
 
 <details>
 <summary>Details</summary>
@@ -806,6 +811,60 @@ Pass a public model or dataset root URL. Ritaglio resolves the revision, then re
 
 </details>
 
+### Job postings
+
+```ts
+import { extractJob } from 'ritaglio/job'
+
+const job = await extractJob('https://job-boards.greenhouse.io/planetscale/jobs/4052805009')
+
+console.log(job.company, job.locations, job.workplace, job.salary?.text)
+```
+
+Pass a posting URL from a job board, or a company's own careers page. Ritaglio reads a board's public API when it has one, and otherwise the posting's page.
+
+| Board             | Posting URL                                                  | Read from                                                     |
+| ----------------- | ------------------------------------------------------------ | ------------------------------------------------------------- |
+| `ashby`           | `jobs.ashbyhq.com/{company}/{id}`                            | The page's `JobPosting`                                       |
+| `gem`             | `jobs.gem.com/{company}/{id}`                                | The page's description                                        |
+| `greenhouse`      | `job-boards.greenhouse.io/{company}/jobs/{id}`, or `boards.` | The Job Board API                                             |
+| `lever`           | `jobs.lever.co/{company}/{id}`, or `jobs.eu.`                | The postings API, and the page's `JobPosting` for the company |
+| `recruitee`       | `{company}.recruitee.com/o/{slug}`                           | The careers site API                                          |
+| `smartrecruiters` | `jobs.smartrecruiters.com/{company}/{id}`                    | The Posting API                                               |
+| `teamtailor`      | `{company}.teamtailor.com/jobs/{id}`                         | The page's `JobPosting`                                       |
+| `wellfound`       | `wellfound.com/jobs/{id}`                                    | The page                                                      |
+| `workable`        | `apply.workable.com/{company}/j/{id}`                        | The careers API, and the account for the company              |
+| `workday`         | `{company}.wd{n}.myworkdayjobs.com/{site}/job/{path}`        | The page's `JobPosting`                                       |
+| `ycombinator`     | `ycombinator.com/companies/{company}/jobs/{id}`              | The page's `JobPosting`                                       |
+
+Any other URL is read as a company's careers page, such as one on a board's custom domain. It must declare a schema.org `JobPosting`, or `extractJob` throws `invalidDocument`. `extract` cannot tell a careers page from an article by its URL, so it sends one to the article reader, whose result has the same facts under `job`.
+
+| Field            | Type                                                                                 | Value                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `board`          | `JobBoard \| undefined`                                                              | One of `JOB_BOARDS`. Absent for a careers page.                                                  |
+| `company`        | `string \| undefined`                                                                | The hiring company, as the board names it. Workday names the legal entity.                       |
+| `companyLogoUrl` | `string \| undefined`                                                                |                                                                                                  |
+| `locations`      | `string[]`                                                                           | Places the job is based in, in the board's order. Empty when the posting names none.             |
+| `workplace`      | `'onSite' \| 'hybrid' \| 'remote' \| undefined`                                      | Only when the board states it.                                                                   |
+| `employment`     | `'fullTime' \| 'partTime' \| 'contract' \| 'temporary' \| 'internship' \| undefined` |                                                                                                  |
+| `department`     | `string \| undefined`                                                                | The team or department.                                                                          |
+| `salary`         | `JobSalary \| undefined`                                                             | `text` always, and `currency` (ISO 4217), `min`, `max`, and `period` when the board states them. |
+| `publishedAt`    | `string \| undefined`                                                                | ISO 8601. A calendar date stays a date, and a timestamp is in UTC.                               |
+| `validThrough`   | `string \| undefined`                                                                | When the posting closes, in the same form.                                                       |
+| `applyUrl`       | `string \| undefined`                                                                |                                                                                                  |
+
+`markdown` opens with the title and a list of the facts above, then the posting's text. `citationUrl` equals `canonicalUrl`, the board's own URL for the posting.
+
+<details>
+<summary>Details</summary>
+
+- Each request is anonymous. Lever and Workable take two: Lever's API does not name the company, and Workable names it in the account.
+- A removed posting throws `unavailable`.
+- `workplace` and `employment` read each board's own labels, such as `TELECOMMUTE`, `on_site`, `FullTime`, or `fulltime_permanent`. A label Ritaglio does not know leaves the field absent.
+- A salary a board only shows as text, such as Wellfound's `$244k – $305k`, keeps that text and its figures.
+
+</details>
+
 ## Discover literature and links
 
 `ritaglio/discovery` grows a literature collection from seed papers and topic terms, and selects the links a page mentions. It returns metadata with provenance, never Markdown, and it fetches a discovered URL only when the traversal expands it.
@@ -941,9 +1000,9 @@ Your code can also read a local document yourself and pass the public URLs it li
 All sources share the following request rules.
 
 - Requests send `User-Agent: ritaglio (+https://github.com/jkomyno/ritaglio)` and `credentials: 'omit'`.
-- Ritaglio follows up to five redirects in its own loop, through your `fetch`. Articles follow redirects to any origin. Every other source stays on the provider's origin, so a token never leaves it. A sixth redirect, a non-http(s) destination, or a destination with a user name or password throws `upstreamFailure`.
+- Ritaglio follows up to five redirects in its own loop, through your `fetch`. Articles and job posting pages follow redirects to any origin. Every other source stays on the provider's origin, so a token never leaves it. A sixth redirect, a non-http(s) destination, or a destination with a user name or password throws `upstreamFailure`.
 - Every request is a `GET`, except YouTube's player request, a `POST` with a JSON body. Your `fetch` receives the method and the body in `init`.
-- Size limits per downloaded document: 2 MiB for X and Reddit, 4 MiB for Hacker News and YouTube's player response, 8 MiB for articles and GitHub, 12 MiB for Hugging Face, 16 MiB for arXiv pages and YouTube captions, and 32 MiB for an arXiv PDF. An oversized `Content-Length` fails before the body is read.
+- Size limits per downloaded document: 2 MiB for X and Reddit, 4 MiB for Hacker News, job board APIs, and YouTube's player response, 8 MiB for articles, job posting pages, and GitHub, 12 MiB for Hugging Face, 16 MiB for arXiv pages and YouTube captions, and 32 MiB for an arXiv PDF. An oversized `Content-Length` fails before the body is read.
 - When an extraction settles, Ritaglio aborts its requests still in flight, and the deadline applies even to a `fetch` that ignores `init.signal`.
 - Ritaglio returns media URLs. It does not download images or videos.
 

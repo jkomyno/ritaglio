@@ -1,8 +1,8 @@
 import { DomUtils, parseDocument } from 'htmlparser2'
 import { webUrl } from '../internal/url'
-import { parseJson } from '../internal/json'
+import { linkedData } from '../internal/json-ld'
 import { asRecord } from '../internal/record'
-import type { Element } from '../internal/html-markdown/dom'
+import type { Child, Element } from '../internal/html-markdown/dom'
 import type { ArticleErrorPage } from './error'
 
 export interface ArticleMetadata {
@@ -17,44 +17,13 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' ? value.trim() || undefined : undefined
 }
 
-function records(scripts: Element[]): Record<string, unknown>[] {
-  const entries: Record<string, unknown>[] = []
-
-  function add(value: unknown): void {
-    if (Array.isArray(value)) {
-      value.forEach(add)
-      return
-    }
-
-    const entry = asRecord(value)
-
-    if (entry) {
-      entries.push(entry)
-
-      if (Array.isArray(entry['@graph'])) {
-        entry['@graph'].forEach(add)
-      }
-    }
-  }
-
-  for (const script of scripts) {
-    try {
-      add(parseJson(DomUtils.textContent(script)))
-    } catch {
-      // Independent JSON-LD scripts may contain malformed publisher data.
-    }
-  }
-
-  return entries
-}
-
 interface PageEntity {
   entries: Record<string, unknown>[]
   entry: Record<string, unknown> | undefined
 }
 
-export function pageEntity(scripts: Element[], title: string, url: string): PageEntity {
-  const entries = records(scripts)
+export function pageEntity(nodes: Child[], title: string, url: string): PageEntity {
+  const entries = linkedData(nodes)
   const canonical = url.split('#')[0]
   const matches = entries.filter((item) => {
     const types = Array.isArray(item['@type']) ? item['@type'] : [item['@type']]

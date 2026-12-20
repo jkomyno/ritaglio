@@ -1,3 +1,4 @@
+import type { JobBoard } from '../job/url'
 import type { SourceId } from './options'
 
 /** What a URL refers to, before any request. `key` stays the same across URL spellings of one document. */
@@ -8,6 +9,7 @@ export type UrlReference =
   | GitHubWorkItemReference
   | HackerNewsReference
   | HuggingFaceReference
+  | JobReference
   | RedditReference
   | XReference
   | YouTubeReference
@@ -61,6 +63,14 @@ export interface HuggingFaceReference {
   key: string
   repoType: 'model' | 'dataset'
   id: string
+}
+
+export interface JobReference {
+  source: 'job'
+  /** `job:`, the board, and the posting's path on it, as `job:greenhouse:planetscale/4052805009`. */
+  key: string
+  url: string
+  board: JobBoard
 }
 
 export interface RedditReference {

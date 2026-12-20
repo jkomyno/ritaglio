@@ -1,6 +1,6 @@
 ---
 name: ritaglio
-description: Extract Markdown, citation URLs, and typed metadata with the ritaglio npm package. Read articles, X and Reddit posts, Hacker News threads, YouTube transcripts, arXiv papers, GitHub repositories, issues, and pull requests, and Hugging Face cards. Use for choosing an extractor, handling a RitaglioError, or passing a result to a caller-supplied schema.
+description: Extract Markdown, citation URLs, and typed metadata with the ritaglio npm package. Read articles, X and Reddit posts, Hacker News threads, YouTube transcripts, arXiv papers, GitHub repositories, issues, and pull requests, Hugging Face cards, and job postings with their company, places, workplace, and pay. Use for choosing an extractor, handling a RitaglioError, or passing a result to a caller-supplied schema.
 ---
 
 # Extracting a URL with Ritaglio
@@ -20,7 +20,7 @@ console.log(doc.markdown)
 
 Every result has these fields:
 
-- `source`: `'article'`, `'arxiv'`, `'github'`, `'hackernews'`, `'huggingface'`, `'reddit'`, `'x'`, or `'youtube'`. Check it before reading the fields of one source.
+- `source`: `'article'`, `'arxiv'`, `'github'`, `'hackernews'`, `'huggingface'`, `'job'`, `'reddit'`, `'x'`, or `'youtube'`. Check it before reading the fields of one source.
 - `canonicalUrl`: the public page. `citationUrl`: the URL to cite, pinned to a version or commit when the provider has one.
 - `title`: never empty.
 - `markdown`: the readable text.
@@ -28,22 +28,23 @@ Every result has these fields:
 
 The linked source references list additional fields.
 
-`classify(url)` returns the source and its cache key without making a request. Ritaglio checks X, Reddit, Hacker News, YouTube, arXiv, GitHub, and Hugging Face in that order. Other HTTP and HTTPS URLs go to the article reader.
+`classify(url)` returns the source and its cache key without making a request. Ritaglio checks X, Reddit, Hacker News, YouTube, arXiv, GitHub, Hugging Face, and job boards in that order. Other HTTP and HTTPS URLs go to the article reader.
 
 ## Pick the import
 
-| Import                 | Function                                 | Pass                                                        | Reference                                                                                                  |
-| ---------------------- | ---------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `ritaglio`             | `extract`                                | Any public http(s) URL                                      | This file                                                                                                  |
-| `ritaglio/article`     | `extractArticle`                         | Public article and documentation page URLs                  | [article.md](references/article.md)                                                                        |
-| `ritaglio/x`           | `extractX`                               | An `x.com` or `twitter.com` post URL                        | [x.md](references/x.md)                                                                                    |
-| `ritaglio/reddit`      | `extractReddit`                          | A Reddit permalink or `redd.it` link                        | [reddit.md](references/reddit.md)                                                                          |
-| `ritaglio/hackernews`  | `extractHackerNews`                      | A Hacker News story or comment permalink                    | [hackernews.md](references/hackernews.md)                                                                  |
-| `ritaglio/youtube`     | `extractYouTube`                         | A YouTube video, Short, or `youtu.be` link                  | [youtube.md](references/youtube.md)                                                                        |
-| `ritaglio/arxiv`       | `extractArxiv`                           | An arXiv abstract, HTML, or PDF URL                         | [arxiv.md](references/arxiv.md)                                                                            |
-| `ritaglio/github`      | `extractGitHub`, `extractGitHubWorkItem` | A public GitHub repository, issue, PR, or comment permalink | [github.md](references/github.md)                                                                          |
-| `ritaglio/huggingface` | `extractHuggingFace`                     | A public Hugging Face model or dataset root URL             | [huggingface.md](references/huggingface.md)                                                                |
-| `ritaglio/discovery`   | `discover`                               | Seed URLs and providers, with budgets                       | [Discovery](https://github.com/jkomyno/ritaglio/tree/main/packages/ritaglio#discover-literature-and-links) |
+| Import                 | Function                                 | Pass                                                                | Reference                                                                                                  |
+| ---------------------- | ---------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `ritaglio`             | `extract`                                | Any public http(s) URL                                              | This file                                                                                                  |
+| `ritaglio/article`     | `extractArticle`                         | Public article and documentation page URLs                          | [article.md](references/article.md)                                                                        |
+| `ritaglio/x`           | `extractX`                               | An `x.com` or `twitter.com` post URL                                | [x.md](references/x.md)                                                                                    |
+| `ritaglio/reddit`      | `extractReddit`                          | A Reddit permalink or `redd.it` link                                | [reddit.md](references/reddit.md)                                                                          |
+| `ritaglio/hackernews`  | `extractHackerNews`                      | A Hacker News story or comment permalink                            | [hackernews.md](references/hackernews.md)                                                                  |
+| `ritaglio/youtube`     | `extractYouTube`                         | A YouTube video, Short, or `youtu.be` link                          | [youtube.md](references/youtube.md)                                                                        |
+| `ritaglio/arxiv`       | `extractArxiv`                           | An arXiv abstract, HTML, or PDF URL                                 | [arxiv.md](references/arxiv.md)                                                                            |
+| `ritaglio/github`      | `extractGitHub`, `extractGitHubWorkItem` | A public GitHub repository, issue, PR, or comment permalink         | [github.md](references/github.md)                                                                          |
+| `ritaglio/huggingface` | `extractHuggingFace`                     | A public Hugging Face model or dataset root URL                     | [huggingface.md](references/huggingface.md)                                                                |
+| `ritaglio/job`         | `extractJob`                             | A job board posting, or a careers page that declares a `JobPosting` | [job.md](references/job.md)                                                                                |
+| `ritaglio/discovery`   | `discover`                               | Seed URLs and providers, with budgets                               | [Discovery](https://github.com/jkomyno/ritaglio/tree/main/packages/ritaglio#discover-literature-and-links) |
 
 Import a source subpath to call it directly. Pass its settings at the top level of the options object. An unsupported URL throws `invalidUrl` before any request.
 

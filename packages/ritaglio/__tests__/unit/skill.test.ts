@@ -7,6 +7,7 @@ import { EXTRACTION_ERROR_CODES } from 'ritaglio/errors'
 import * as github from 'ritaglio/github'
 import * as hackernews from 'ritaglio/hackernews'
 import * as huggingface from 'ritaglio/huggingface'
+import * as job from 'ritaglio/job'
 import * as reddit from 'ritaglio/reddit'
 import * as x from 'ritaglio/x'
 import * as youtube from 'ritaglio/youtube'
@@ -21,6 +22,7 @@ const modules: Record<string, Record<string, unknown>> = {
   'ritaglio/github': github,
   'ritaglio/hackernews': hackernews,
   'ritaglio/huggingface': huggingface,
+  'ritaglio/job': job,
   'ritaglio/reddit': reddit,
   'ritaglio/x': x,
   'ritaglio/youtube': youtube,

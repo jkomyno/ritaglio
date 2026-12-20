@@ -1,0 +1,68 @@
+{
+  "id": "744000168043448",
+  "name": "Calibration Engineer - ADAS Application",
+  "uuid": "2e6a7787-f80a-45ce-8faf-8474dc79acfa",
+  "jobId": "91dc1a32-3a74-41f1-b685-8383babdeedd",
+  "jobAdId": "e37fbb73-bea8-4631-85fc-457dc7d6ae79",
+  "defaultJobAd": true,
+  "refNumber": "REF303549Y",
+  "company": {
+    "name": "Bosch Group",
+    "identifier": "BoschGroup"
+  },
+  "location": {
+    "city": "bangalore",
+    "country": "in",
+    "address": "building 601 & 602, p.b.3000, adugodi. hosur road,",
+    "postalCode": "560030",
+    "remote": false,
+    "hybrid": false,
+    "fullLocation": "bangalore, , India"
+  },
+  "releasedDate": "2026-12-20T16:00:58.639Z",
+  "postingUrl": "https://jobs.smartrecruiters.com/BoschGroup/744000168043448-calibration-engineer-adas-application",
+  "applyUrl": "https://jobs.smartrecruiters.com/BoschGroup/744000168043448-calibration-engineer-adas-application?oga=true",
+  "jobAd": {
+    "sections": {
+      "companyDescription": {
+        "title": "Company Description",
+        "text": "<p><strong>Bosch Global Software Technologies Private Limited</strong> is a 100% owned subsidiary of Robert Bosch GmbH, one of the world's leading global supplier of technology and services, offering end-to-end Engineering, IT and Business Solutions. With over 27,000+ associates, it’s the largest software development center of Bosch, outside Germany, indicating that it is the Technology Powerhouse of Bosch in India with a global footprint and presence in the US, Europe and the Asia Pacific region.</p>"
+      },
+      "jobDescription": {
+        "title": "Job Description",
+        "text": "<p>Qualification: B.E / B.Tech, M.E / M.Tech in Mechanical / Automobile / Mechatronics.2 to 3 years of relevant work experience.Experience in Application &amp; Calibration of Advanced Driver Assistance Systems Vehicle &amp; System Integration know-how for ADAS ApplicationsPassion &amp; Interest in Calibration of Vehicles on Test TracksExcellent Driving &amp; Maneuvering skills for Passenger CarsExperienced in technically leading / working on calibration development projectsExperience in calibrating torque-based control systems (gasoline and diesel) Excellent knowledge of powertrain systems and sub-systemsGood knowledge of developing engine management systems and testing techniquesKnowledge &amp; experience in using calibration &amp; modelling tools e.g. INCA, ETAS Tools, Matlab Simulink, SilVer, CoSym, Uniplot, Cameo, ASCMO, etc.Experience with Software-in-the-Loop (SIL) &amp; Hardware-in-the-Loop (HIL) systemsExperience in using analytical software tools to handle large volumes of data.Experience in Calibration Data Management (usage of iCDM &amp; vCDM)Desired Competency:Setting Application parameters, System release tests/validation on bench/lab and vehiclesSupporting technical discussions/negotiations with customersCooperation with development partners (SYS, HW, SW, CAD) and project managerProviding requirements analysis and test planningAbility to understand, interpret and evaluate numerical dataKnowledge of Modelling and Simulation techniquesKnowledge of coding/programming languagesSound understanding of engine combustion processes and emissions formulationSkilled in statistical testing techniques i.e. Design of Experiments (DoE)Complete work in a safe, timely and professional manner with minimum supervisionFlexibility to undertake additional task to meet business requirementsExcellent presentation &amp; communication skills.Flexibility to travel as and when required.</p>"
+      },
+      "qualifications": {
+        "title": "Qualifications",
+        "text": "<p>B.E / B.Tech, M.E / M.Tech in Mechanical / Automobile / Mechatronics</p>"
+      },
+      "additionalInformation": {
+        "title": "Additional Information",
+        "text": "<p>2-3 years</p>"
+      }
+    }
+  },
+  "active": true,
+  "visibility": "PUBLIC",
+  "industry": {
+    "id": "computer_software",
+    "label": "Computer Software"
+  },
+  "function": {
+    "id": "engineering",
+    "label": "Engineering"
+  },
+  "experienceLevel": {
+    "id": "associate",
+    "label": "Associate"
+  },
+  "typeOfEmployment": {
+    "id": "permanent",
+    "label": "Full-time"
+  },
+  "language": {
+    "code": "en",
+    "label": "English",
+    "labelNative": "English (US)"
+  }
+}

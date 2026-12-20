@@ -1,5 +1,14 @@
 /** A source Ritaglio can extract from. Each has its own package subpath, `ritaglio/<source>`. */
-export type SourceId = 'article' | 'arxiv' | 'github' | 'hackernews' | 'huggingface' | 'reddit' | 'x' | 'youtube'
+export type SourceId =
+  | 'article'
+  | 'arxiv'
+  | 'github'
+  | 'hackernews'
+  | 'huggingface'
+  | 'job'
+  | 'reddit'
+  | 'x'
+  | 'youtube'
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
