@@ -5,6 +5,8 @@ import type { Child } from '../internal/html-markdown/dom'
 
 /** A page's text as the page declares it outside its body, with what the declaration says about it. */
 export interface DeclaredBody {
+  /** A `JobPosting`, which is the publisher's whole posting, or a description long enough to be the whole text. */
+  from: 'posting' | 'description'
   /** The text as HTML nodes, which render as any article body does. */
   nodes: Child[]
   title?: string
@@ -49,6 +51,7 @@ function postingBody(entries: unknown[]): DeclaredBody | undefined {
 
     if (posting) {
       return {
+        from: 'posting',
         nodes: nodes(posting.description),
         title: posting.title,
         author: posting.hiringOrganization?.name,
@@ -115,14 +118,14 @@ function linesHtml(description: string): string {
 }
 
 /**
- * The text a page declares outside its body, for a page whose body JavaScript draws: a `JobPosting` in its JSON-LD,
- * or else a description long enough to be the whole text.
+ * The text a page declares outside its body: a `JobPosting` in its JSON-LD, or else a description long enough to be
+ * the whole text.
  */
 export function declaredBody(entries: unknown[], description: string | undefined): DeclaredBody | undefined {
   return (
     postingBody(entries) ??
     (description && (description.match(/\S+/g)?.length ?? 0) >= DESCRIPTION_MIN_WORDS
-      ? { nodes: nodes(linesHtml(description)) }
+      ? { from: 'description', nodes: nodes(linesHtml(description)) }
       : undefined)
   )
 }

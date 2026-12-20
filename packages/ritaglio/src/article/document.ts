@@ -99,7 +99,9 @@ export function parsePage(html: string, url: string, linkHeader: string | null):
 
     const declared =
       node.attribs.itemprop?.split(/\s+/).includes('articleBody') ||
-      /(?:^|\s)(?:post-content|entry-content|article-body|prose)(?:\s|$)/.test(node.attribs.class ?? '')
+      /(?:^|\s)(?:post-content|entry-content|article-body|prose|job__description)(?:\s|$)/.test(
+        node.attribs.class ?? '',
+      )
     const rank = declared
       ? 3
       : node.name === 'article'

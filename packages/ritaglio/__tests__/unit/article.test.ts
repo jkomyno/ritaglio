@@ -656,8 +656,44 @@ test('finds a JobPosting inside an array or a graph of JSON-LD', async () => {
   expect(result.markdown).toContain('- Rust\n- LLVM')
 })
 
-test('keeps a readable page body over its JobPosting', async () => {
-  const linked = { '@type': 'JobPosting', title: 'Compiler Engineer', description: '<p>Declared.</p>' }
+test('prefers a complete JobPosting over a page body with its header and application form', async () => {
+  const linked = {
+    '@type': 'JobPosting',
+    title: 'Compiler Engineer',
+    description: '<h2>About the role</h2><p>' + rope.repeat(3) + '</p>',
+    datePosted: '2026-12-09',
+    hiringOrganization: { '@type': 'Organization', name: 'Example Labs' },
+  }
+  const result = await extractArticle('https://jobs.example/compiler', {
+    feed: 'off',
+    fetch: async () =>
+      html(
+        '<html><head><script type="application/ld+json">' +
+          JSON.stringify(linked) +
+          '</script></head><body><main><h1>Compiler Engineer</h1><ol><li><a href="/careers">Careers /</a></li><li>Engineering</li></ol><h2>About the role</h2><p>' +
+          rope.repeat(3) +
+          '</p><h2>Apply now.</h2><p>Tell us why you would be a good fit for the Compiler Engineer role.</p></main></body></html>',
+      ),
+  })
+
+  expect(result).toMatchObject({
+    title: 'Compiler Engineer',
+    authors: ['Example Labs'],
+    publishedAt: '2026-12-09',
+    bodyFrom: 'declared',
+  })
+  expect(result.markdown).toStartWith('# Compiler Engineer\n\n## About the role\n\nA rope keeps')
+  expect(result.markdown).not.toContain('Careers')
+  expect(result.markdown).not.toContain('Apply now')
+})
+
+test('keeps a page body over a JobPosting that only summarizes it, and the posting still names the company', async () => {
+  const linked = {
+    '@type': 'JobPosting',
+    title: 'Compiler Engineer',
+    description: '<p>Declared.</p>',
+    hiringOrganization: { name: 'Example Labs' },
+  }
   const result = await extractArticle('https://jobs.example/compiler', {
     feed: 'off',
     fetch: async () =>
@@ -670,8 +706,31 @@ test('keeps a readable page body over its JobPosting', async () => {
       ),
   })
 
-  expect(result.bodyFrom).toBe('page')
+  expect(result).toMatchObject({ bodyFrom: 'page', authors: ['Example Labs'] })
   expect(result.markdown).not.toContain('Declared.')
+})
+
+test('reads a Greenhouse posting from its description, without the job header or the application form', async () => {
+  const result = await extractArticle('https://job-boards.greenhouse.io/example/jobs/8476086', {
+    feed: 'off',
+    fetch: async () =>
+      html(
+        '<html><head><title>Job Application for Senior Systems Engineer at Example</title></head><body><main>' +
+          '<div class="job__header"><a href="https://example.com/careers"><img alt="Example Logo" src="/logo.png"></a>' +
+          '<h1 class="job__title">Senior Systems Engineer</h1><div class="job__location">Hybrid</div></div>' +
+          '<div class="job__description"><h3>About Us</h3><p>' +
+          rope.repeat(3) +
+          '</p><ul><li>Rust</li><li>Go</li></ul></div>' +
+          '<div class="application--container"><h2>Apply for this job</h2><p>Autofill imports your profile info into this application.</p></div>' +
+          '</main></body></html>',
+      ),
+  })
+
+  expect(result).toMatchObject({ title: 'Senior Systems Engineer', bodyFrom: 'page', images: [] })
+  expect(result.markdown).toStartWith('# Senior Systems Engineer\n\n### About Us\n\nA rope keeps')
+  expect(result.markdown).toContain('- Rust\n- Go')
+  expect(result.markdown).not.toContain('Hybrid')
+  expect(result.markdown).not.toContain('Apply for this job')
 })
 
 test('reads a page that puts its whole text in its description, with its sections and lists', async () => {

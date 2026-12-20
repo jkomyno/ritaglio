@@ -58,6 +58,11 @@ const MARKDOWN_TYPES = ['text/markdown', 'text/x-markdown']
 const FEED_TYPES = ['application/rss+xml', 'application/atom+xml', 'application/xml', 'text/xml']
 /** The Markdown length under which a page's body is too thin to stand alone, and a feed or declared text may replace it. */
 const THIN_BODY = 320
+/**
+ * The share of the page body's length a `JobPosting` needs to replace it. A posting that long is the whole posting
+ * without the page's header, breadcrumbs, and application form, while a shorter one is a summary.
+ */
+const POSTING_SHARE = 0.5
 /** Statuses a publisher answers with when the article is behind a login or a paywall. */
 const REFUSED = new Set([401, 402, 403])
 
@@ -149,9 +154,9 @@ function markdownTitle(markdown: string): string | undefined {
 }
 
 /**
- * Extracts a public article as Markdown. For an HTML page whose body is thin, it falls back to the text the page
- * declares outside its body (a `JobPosting`, or a description long enough to be the whole text), then to a matching
- * full-text RSS or Atom entry.
+ * Extracts a public article as Markdown. An HTML page's declared `JobPosting` replaces a body it is at least half as
+ * long as, and a page with a thin body falls back to a description long enough to be the whole text, then to a
+ * matching full-text RSS or Atom entry.
  *
  * @throws {ArticleError} With a code from `ARTICLE_ERROR_CODES`: `invalidUrl` before any request,
  * `invalidDocument` for an unsupported media type or a page without a readable body, or a shared transport code. The
@@ -188,18 +193,26 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
     let bodyFrom: ArticleExtraction['bodyFrom'] = 'page'
     let { authors, publishedAt } = page
 
-    // JavaScript draws the body of many job boards, which declare the whole posting in the page's head instead.
-    if (declared && content.markdown.length < THIN_BODY) {
+    if (declared) {
       const declaredTitle = declared.title ?? title
       const declaredContent = renderContent(declared.nodes, page.base, document.url, declaredTitle)
+      const length = declaredContent.markdown.length
 
-      if (declaredContent.markdown.length > content.markdown.length) {
+      // A job board declares the whole posting, which reads cleaner than its page and stands in when JavaScript
+      // draws the page. A description stands in only for a body too thin to read.
+      if (
+        length > 0 &&
+        (declared.from === 'posting'
+          ? length >= content.markdown.length * POSTING_SHARE
+          : content.markdown.length < THIN_BODY && length > content.markdown.length)
+      ) {
         title = declaredTitle
         content = declaredContent
         bodyFrom = 'declared'
-        authors = authors.length || !declared.author ? authors : [declared.author]
-        publishedAt ??= declared.publishedAt
       }
+
+      authors = authors.length || !declared.author ? authors : [declared.author]
+      publishedAt ??= declared.publishedAt
     }
 
     if (feedUrl && policy !== 'off' && (policy === 'prefer' || content.markdown.length < THIN_BODY)) {

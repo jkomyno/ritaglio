@@ -397,7 +397,7 @@ Ritaglio reads the publisher's HTML without running JavaScript. To request Markd
 
 With the default `feed: 'auto'`, Ritaglio reads an advertised feed when the page body is shorter than 320 Markdown characters. Use `'prefer'` to use a matching feed entry whenever there is one. Use `'off'` to skip the feed.
 
-Some pages draw their body with JavaScript, as job boards such as Ashby and Gem do. When the page body is shorter than 320 Markdown characters, Ritaglio reads the text the page declares instead: a schema.org `JobPosting` in its JSON-LD, or a description of at least 200 words. Then `bodyFrom` is `'declared'`. A `JobPosting` gives its `title`, its `datePosted` as `publishedAt`, and its hiring organization as the author when the page names none.
+Some pages draw their body with JavaScript, as job boards such as Ashby and Gem do. Ritaglio then reads the text the page declares instead, and sets `bodyFrom` to `'declared'`. A schema.org `JobPosting` in the page's JSON-LD replaces the page body when it is at least half as long, because it is the whole posting without the page's header and application form. A description of at least 200 words replaces a page body shorter than 320 Markdown characters. A `JobPosting` also gives `datePosted` as `publishedAt` and its hiring organization as the author when the page names none, whichever body Ritaglio keeps.
 
 <details>
 <summary>Details</summary>
