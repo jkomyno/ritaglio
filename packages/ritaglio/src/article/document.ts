@@ -4,6 +4,7 @@ import { omit, type Child, type Element } from '../internal/html-markdown/dom'
 
 import { articleMetadata, pageEntity, type ArticleMetadata } from './metadata'
 import { declaredWebLinks, type ArticleDeclaredLink } from './declared-links'
+import { declaredBody, type DeclaredBody } from './declared-body'
 
 // Recommendation cards sometimes sit inside the article itself. Keep prose
 // under the same heading when the section contains more than a list of links.
@@ -38,6 +39,8 @@ export interface Page extends ArticleMetadata {
   base: string
   feedUrl?: string
   declaredLinks: ArticleDeclaredLink[]
+  /** The text the page declares outside its body, for when JavaScript draws the body. */
+  declared?: DeclaredBody
 }
 
 // Aggregate prose once. Prefer a declared body that covers most of the article,
@@ -184,14 +187,17 @@ export function parsePage(html: string, url: string, linkHeader: string | null):
     }
   }
 
+  const metadata = articleMetadata(
+    elements,
+    entity,
+    DomUtils.findOne((n) => n.name === 'html', doc.children)?.attribs.lang,
+    byline,
+    base,
+  )
+
   return {
-    ...articleMetadata(
-      elements,
-      entity,
-      DomUtils.findOne((n) => n.name === 'html', doc.children)?.attribs.lang,
-      byline,
-      base,
-    ),
+    ...metadata,
+    declared: declaredBody(entity.entries, metadata.description),
     nodes,
     title,
     base,

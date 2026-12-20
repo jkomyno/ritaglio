@@ -389,13 +389,15 @@ Ritaglio reads the publisher's HTML without running JavaScript. To request Markd
 | `language`      | `string \| undefined`                |                                                                                                                                         |
 | `description`   | `string \| undefined`                |                                                                                                                                         |
 | `thumbnailUrl`  | `string \| undefined`                |                                                                                                                                         |
-| `bodyFrom`      | `'page' \| 'feed'`                   | Whether the body came from the page or from a matching RSS or Atom entry.                                                               |
+| `bodyFrom`      | `'page' \| 'feed' \| 'declared'`     | Whether the body came from the page, from a matching RSS or Atom entry, or from text the page declares outside its body.                |
 | `feedUrl`       | `string \| undefined`                | The feed the page advertises.                                                                                                           |
 | `declaredLinks` | `ArticleDeclaredLink[] \| undefined` | Up to 20 documentation or API links from the HTTP `Link` header or HTML head. Each has a `url`, `relations`, and optional media `type`. |
 
 `citationUrl` equals `canonicalUrl`, the page's declared canonical URL. `title` falls back to `canonicalUrl` when the page has no title, and then `markdown` has no title heading.
 
 With the default `feed: 'auto'`, Ritaglio reads an advertised feed when the page body is shorter than 320 Markdown characters. Use `'prefer'` to use a matching feed entry whenever there is one. Use `'off'` to skip the feed.
+
+Some pages draw their body with JavaScript, as job boards such as Ashby and Gem do. When the page body is shorter than 320 Markdown characters, Ritaglio reads the text the page declares instead: a schema.org `JobPosting` in its JSON-LD, or a description of at least 200 words. Then `bodyFrom` is `'declared'`. A `JobPosting` gives its `title`, its `datePosted` as `publishedAt`, and its hiring organization as the author when the page names none.
 
 <details>
 <summary>Details</summary>

@@ -2,13 +2,14 @@
 
 `extractArticle(url, options)` reads a public article without running page JavaScript. `extract` uses it for HTTP and HTTPS URLs that no dedicated source accepts.
 
-Fields beyond the shared ones include `authors` (publisher order), `publishedAt`, `language`, `description`, `thumbnailUrl`, `bodyFrom` (`'page'` or `'feed'`), `feedUrl`, and optional `declaredLinks` for advertised API and documentation links.
+Fields beyond the shared ones include `authors` (publisher order), `publishedAt`, `language`, `description`, `thumbnailUrl`, `bodyFrom` (`'page'`, `'feed'`, or `'declared'`), `feedUrl`, and optional `declaredLinks` for advertised API and documentation links.
 
 Pass `feed` (`'auto'` by default, `'prefer'`, or `'off'`) and `preferMarkdown` under `article` to `extract`, or at the top level to `extractArticle`.
 
 - `citationUrl` is the page's canonical URL. `title` falls back to it when the page has no title.
 - Use `preferMarkdown: true` for documentation sites that serve Markdown. Ritaglio cites the final response URL for Markdown and may omit authors and thumbnails. It returns `declaredLinks` without fetching their targets.
 - `feed: 'auto'` reads an advertised RSS or Atom feed when the page body is under 320 Markdown characters. A feed entry counts only when its URL matches the requested, redirected, or canonical URL.
+- A page whose body JavaScript draws, as on Ashby and Gem job boards, is read from the text it declares when its body is under 320 Markdown characters: a schema.org `JobPosting` in its JSON-LD, or a description of at least 200 words. `bodyFrom` is then `'declared'`, and a `JobPosting`'s hiring organization is the author when the page names none.
 - Ritaglio decodes pages and feeds using their declared charset.
 - A document over 8 MiB throws `responseTooLarge`. A PDF response throws `invalidDocument` with `contentType: 'application/pdf'`. An HTTP 403 throws `accessDenied`.
 - When a refused page (HTTP 401, 402, or 403) declares Open Graph or Twitter card tags, or a page has no readable body, the `ArticleError` has `page` with `title`, `description`, and `thumbnailUrl`. Use it to label the link. It is not the article, so do not summarize or quote from it.

@@ -41,8 +41,11 @@ export interface ArticleExtraction extends ExtractionEnvelope<'article'> {
   language?: string
   description?: string
   thumbnailUrl?: string
-  /** Whether the body came from the page or from a matching feed entry. */
-  bodyFrom: 'page' | 'feed'
+  /**
+   * Whether the body came from the page, from a matching feed entry, or from the text the page declares outside its
+   * body: a `JobPosting` in its JSON-LD, or a description long enough to be the whole text.
+   */
+  bodyFrom: 'page' | 'feed' | 'declared'
   feedUrl?: string
   /** Documentation and API links advertised by the publisher. */
   declaredLinks?: ArticleDeclaredLink[]
@@ -53,6 +56,8 @@ const MAX_BYTES = 8 * 1024 * 1024
 const PAGE_TYPES = ['text/html', 'application/xhtml+xml']
 const MARKDOWN_TYPES = ['text/markdown', 'text/x-markdown']
 const FEED_TYPES = ['application/rss+xml', 'application/atom+xml', 'application/xml', 'text/xml']
+/** The Markdown length under which a page's body is too thin to stand alone, and a feed or declared text may replace it. */
+const THIN_BODY = 320
 /** Statuses a publisher answers with when the article is behind a login or a paywall. */
 const REFUSED = new Set([401, 402, 403])
 
@@ -144,7 +149,9 @@ function markdownTitle(markdown: string): string | undefined {
 }
 
 /**
- * Extracts a public article as Markdown, falling back to a matching full-text RSS or Atom entry for HTML pages.
+ * Extracts a public article as Markdown. For an HTML page whose body is thin, it falls back to the text the page
+ * declares outside its body (a `JobPosting`, or a description long enough to be the whole text), then to a matching
+ * full-text RSS or Atom entry.
  *
  * @throws {ArticleError} With a code from `ARTICLE_ERROR_CODES`: `invalidUrl` before any request,
  * `invalidDocument` for an unsupported media type or a page without a readable body, or a shared transport code. The
@@ -173,14 +180,29 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
     }
 
     const page = parsePage(document.text, document.url, document.headers.get('link'))
-    const { canonicalUrl, feedUrl, declaredLinks } = page
+    const { canonicalUrl, feedUrl, declaredLinks, declared } = page
     const policy = options.feed ?? 'auto'
 
     let title = page.title
     let content = renderContent(page.nodes, page.base, document.url, title)
     let bodyFrom: ArticleExtraction['bodyFrom'] = 'page'
+    let { authors, publishedAt } = page
 
-    if (feedUrl && policy !== 'off' && (policy === 'prefer' || content.markdown.length < 320)) {
+    // JavaScript draws the body of many job boards, which declare the whole posting in the page's head instead.
+    if (declared && content.markdown.length < THIN_BODY) {
+      const declaredTitle = declared.title ?? title
+      const declaredContent = renderContent(declared.nodes, page.base, document.url, declaredTitle)
+
+      if (declaredContent.markdown.length > content.markdown.length) {
+        title = declaredTitle
+        content = declaredContent
+        bodyFrom = 'declared'
+        authors = authors.length || !declared.author ? authors : [declared.author]
+        publishedAt ??= declared.publishedAt
+      }
+    }
+
+    if (feedUrl && policy !== 'off' && (policy === 'prefer' || content.markdown.length < THIN_BODY)) {
       try {
         const feed = await session.read(feedUrl, FEED)
         const entry = readEntry(feed.text, feed.url, [url, document.url, canonicalUrl], title)
@@ -216,8 +238,8 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
       markdown,
       links: content.links,
       images: content.images,
-      authors: page.authors,
-      publishedAt: page.publishedAt,
+      authors,
+      publishedAt,
       language: page.language,
       description: page.description,
       thumbnailUrl: page.thumbnailUrl,

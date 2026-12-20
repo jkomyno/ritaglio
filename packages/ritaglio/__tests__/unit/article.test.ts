@@ -597,3 +597,140 @@ test('titles an untitled page with its URL without adding a heading', async () =
   expect(doc).toMatchObject({ source: 'article', title: url, citationUrl: url, bodyFrom: 'page' })
   expect(doc.markdown).toBe('Just prose.\n')
 })
+
+const jobPage = async (name: string) =>
+  html(await Bun.file(new URL('../fixtures/article/' + name, import.meta.url)).text())
+const rope =
+  'A rope keeps a document as a tree of short strings, so an edit in the middle of a long file touches a few nodes and not the whole text. '
+const shell = (headTags: string) =>
+  '<html><head><title>Jobs</title>' + headTags + '</head><body><div id="root"></div></body></html>'
+
+test('reads a job posting that JavaScript draws from its JobPosting, with the company as author', async () => {
+  const posting = 'https://jobs.ashbyhq.com/black-forest-labs/b43721bf-db43-4741-a9b7-1c8363e2931d'
+  const requested: string[] = []
+  const result = await extractArticle(posting, {
+    feed: 'off',
+    fetch: async (input) => {
+      requested.push(input)
+
+      return jobPage('ashby-job-posting.html')
+    },
+  })
+
+  expect(result).toMatchObject({
+    title: 'Member of Technical Staff - Post Training',
+    authors: ['Black Forest Labs'],
+    publishedAt: '2026-04-20',
+    bodyFrom: 'declared',
+  })
+  expect(result.markdown).toStartWith('# Member of Technical Staff - Post Training\n')
+  expect(result.markdown).toContain('Post-training is where a foundation model becomes a product.')
+  expect(result.markdown).toContain('\n- Own the full post-training pipeline end to end')
+  expect(result.markdown).not.toContain('<p')
+  expect(requested).toEqual([posting])
+})
+
+test('finds a JobPosting inside an array or a graph of JSON-LD', async () => {
+  const linked = [
+    { '@type': 'WebSite', name: 'Jobs' },
+    {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': ['JobPosting'],
+          title: 'Compiler Engineer',
+          description: '<p>' + rope + '</p><ul><li>Rust</li><li>LLVM</li></ul>',
+          hiringOrganization: { '@type': 'Organization', name: 'Example Labs' },
+        },
+      ],
+    },
+  ]
+  const result = await extractArticle('https://jobs.example/compiler', {
+    feed: 'off',
+    fetch: async () => html(shell('<script type="application/ld+json">' + JSON.stringify(linked) + '</script>')),
+  })
+
+  expect(result).toMatchObject({ title: 'Compiler Engineer', authors: ['Example Labs'], bodyFrom: 'declared' })
+  expect(result.publishedAt).toBeUndefined()
+  expect(result.markdown).toContain('A rope keeps a document')
+  expect(result.markdown).toContain('- Rust\n- LLVM')
+})
+
+test('keeps a readable page body over its JobPosting', async () => {
+  const linked = { '@type': 'JobPosting', title: 'Compiler Engineer', description: '<p>Declared.</p>' }
+  const result = await extractArticle('https://jobs.example/compiler', {
+    feed: 'off',
+    fetch: async () =>
+      html(
+        '<html><head><script type="application/ld+json">' +
+          JSON.stringify(linked) +
+          '</script></head><body><article><h1>Compiler Engineer</h1><p>' +
+          rope.repeat(4) +
+          '</p></article></body></html>',
+      ),
+  })
+
+  expect(result.bodyFrom).toBe('page')
+  expect(result.markdown).not.toContain('Declared.')
+})
+
+test('reads a page that puts its whole text in its description, with its sections and lists', async () => {
+  const result = await extractArticle('https://jobs.gem.com/mimicrobotics-com/am9icG9zdDq1RiGgW4veff_Dl5151Em2', {
+    feed: 'off',
+    fetch: async () => jobPage('gem-job-posting.html'),
+  })
+
+  expect(result).toMatchObject({
+    title: 'Software Engineer - AI Infrastructure',
+    authors: [],
+    bodyFrom: 'declared',
+    thumbnailUrl: 'https://usercontent.zscdn.net/assets/8479ce2541d948f7f9d081b894cad605-1746023557.png',
+  })
+  expect(result.markdown).toContain(
+    "\n\n## The Role\n\nAs a Software Engineer – AI Infrastructure, you'll join a small, high-impact team",
+  )
+  expect(result.markdown).toContain(
+    "\n\n## What you might work on\n\nDepending on your background, you'll focus on one or more of these areas:\n\n- Compute platform",
+  )
+  expect(result.markdown).toContain('\n- Agentic systems: Build and scale LLM-based agentic workflows')
+  expect(result.markdown).toContain('\n\n## Requirements\n\n- Strong software engineering fundamentals')
+  expect(result.markdown).toContain('\n\n## Nice to Have\n\n- Terraform or other infrastructure-as-code.')
+  expect(result.markdown).not.toContain('•')
+})
+
+test('titles no short sentence in a declared description, and numbers its numbered lines', async () => {
+  const description = [
+    'Join us',
+    rope.repeat(5),
+    'We move fast.',
+    rope.repeat(5),
+    'Zurich',
+    'San Francisco',
+    rope.repeat(4),
+    '1. Send a CV',
+    '2) Meet the team',
+    'Thanks',
+  ].join('\n')
+  const result = await extractArticle('https://jobs.example/infrastructure', {
+    feed: 'off',
+    fetch: async () => html(shell('<meta name="description" content="' + description + '">')),
+  })
+
+  expect(result.markdown).toContain('\n\n## Join us\n\nA rope keeps')
+  expect(result.markdown.match(/^## /gm)).toHaveLength(1)
+  expect(result.markdown).toContain('\n\nWe move fast.\n\n')
+  expect(result.markdown).toContain('\n\nZurich\n\nSan Francisco\n\n')
+  expect(result.markdown).toContain('\n\n1. Send a CV\n2. Meet the team\n\nThanks')
+})
+
+test('leaves a page with no body and a short description unreadable', async () => {
+  const blurb = 'Join a small team building the compute that trains our robots. '.repeat(4).trim()
+  const error = await failure(
+    extractArticle('https://jobs.example/infrastructure', {
+      feed: 'off',
+      fetch: async () => html(shell('<meta name="description" content="' + blurb + '">')),
+    }),
+  )
+
+  expect(error).toMatchObject({ code: 'invalidDocument', page: { title: 'Jobs', description: blurb } })
+})
