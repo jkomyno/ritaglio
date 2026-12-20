@@ -150,14 +150,7 @@ export function parsePage(html: string, url: string, linkHeader: string | null):
   )
     .replace(/\s+/g, ' ')
     .trim()
-  const entity = pageEntity(
-    DomUtils.findAll(
-      (n) => n.name === 'script' && n.attribs.type?.toLowerCase() === 'application/ld+json',
-      doc.children,
-    ),
-    title,
-    canonicalUrl,
-  )
+  const entity = pageEntity(doc.children, title, canonicalUrl)
 
   let nodes = root ? articleNodes(root) : doc.children
   let byline: string[] = []

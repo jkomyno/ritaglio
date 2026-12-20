@@ -11,6 +11,7 @@ import { isRitaglioError, RitaglioError } from 'ritaglio/errors'
 import { extractGitHub, GitHubError } from 'ritaglio/github'
 import { extractHackerNews, HackerNewsError } from 'ritaglio/hackernews'
 import { extractHuggingFace, HuggingFaceError } from 'ritaglio/huggingface'
+import { extractJob, JobError } from 'ritaglio/job'
 import { extractReddit, RedditError } from 'ritaglio/reddit'
 import { extractX, XError } from 'ritaglio/x'
 import { extractYouTube, YouTubeError } from 'ritaglio/youtube'
@@ -23,6 +24,7 @@ const sources: [string, Extract, string][] = [
   ['ritaglio/github', extractGitHub, 'https://github.com/jkomyno/ritaglio'],
   ['ritaglio/hackernews', extractHackerNews, 'https://news.ycombinator.com/item?id=8863'],
   ['ritaglio/huggingface', extractHuggingFace, 'https://huggingface.co/openai/gpt-oss-20b'],
+  ['ritaglio/job', extractJob, 'https://job-boards.greenhouse.io/planetscale/jobs/4052805009'],
   ['ritaglio/reddit', extractReddit, 'https://redd.it/1y6f4ms'],
   ['ritaglio/x', extractX, 'https://x.com/i/status/1'],
   ['ritaglio/youtube', extractYouTube, 'https://youtu.be/dQw4w9WgXcQ'],
@@ -138,6 +140,7 @@ const routed: [string, string, abstract new (...args: never[]) => RitaglioError]
   ['https://github.com/jkomyno/ritaglio', 'ritaglio/github', GitHubError],
   ['https://news.ycombinator.com/item?id=8863', 'ritaglio/hackernews', HackerNewsError],
   ['https://huggingface.co/openai/gpt-oss-20b', 'ritaglio/huggingface', HuggingFaceError],
+  ['https://job-boards.greenhouse.io/planetscale/jobs/4052805009', 'ritaglio/job', JobError],
   ['https://redd.it/1y6f4ms', 'ritaglio/reddit', RedditError],
   ['https://x.com/i/status/1', 'ritaglio/x', XError],
   ['https://youtu.be/dQw4w9WgXcQ', 'ritaglio/youtube', YouTubeError],
@@ -167,7 +170,7 @@ test('ritaglio throws its RouterError from the shared errors module', async () =
 })
 
 const build = new URL('../../build/', import.meta.url)
-const SOURCE_ENTRIES = ['article', 'arxiv', 'github', 'hackernews', 'huggingface', 'reddit', 'x', 'youtube'].map(
+const SOURCE_ENTRIES = ['article', 'arxiv', 'github', 'hackernews', 'huggingface', 'job', 'reddit', 'x', 'youtube'].map(
   (name) => './' + name + '.mjs',
 )
 

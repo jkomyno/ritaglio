@@ -2,7 +2,7 @@
   "name": "ritaglio",
   "version": "0.7.0",
   "type": "module",
-  "description": "Extract web articles, X and Reddit posts, Hacker News threads, YouTube transcripts, arXiv papers, GitHub READMEs, issues and PRs, and Hugging Face cards as Markdown.",
+  "description": "Extract web articles, X and Reddit posts, Hacker News threads, YouTube transcripts, arXiv papers, GitHub READMEs, issues and PRs, Hugging Face cards, and job postings as Markdown.",
   "keywords": [
     "markdown",
     "extract",
@@ -22,6 +22,8 @@
     "twitter",
     "youtube",
     "transcript",
+    "jobs",
+    "job-posting",
     "llm",
     "agent",
     "rag"
@@ -99,6 +101,13 @@
         "@ritaglio/source": "./src/huggingface/index.ts",
         "types": "./build/huggingface.d.mts",
         "default": "./build/huggingface.mjs"
+      }
+    },
+    "./job": {
+      "import": {
+        "@ritaglio/source": "./src/job/index.ts",
+        "types": "./build/job.d.mts",
+        "default": "./build/job.mjs"
       }
     },
     "./article": {

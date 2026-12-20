@@ -201,6 +201,45 @@ export function transform<Parsed, Converted>(
 }
 
 /**
+ * The first of `parsers` that parses the value, for a provider field that comes in more than one shape, such as a
+ * schema.org organization written as a name or as an object. Fails with the last parser's issues when none does.
+ */
+export function oneOf<const Parsers extends readonly Schema<unknown>[]>(
+  ...parsers: Parsers
+): Schema<Infer<Parsers[number]>> {
+  return schema((value) => {
+    let failed: ParseResult<Infer<Parsers[number]>> = fail('Expected a value.')
+
+    for (const parser of parsers) {
+      // Each parser yields one member of the union this schema declares.
+      // eslint-disable-next-line typescript/no-unsafe-type-assertion
+      const result = parser['~standard'].validate(value) as ParseResult<Infer<Parsers[number]>>
+
+      if (!result.issues) {
+        return result
+      }
+
+      failed = result
+    }
+
+    return failed
+  })
+}
+
+/**
+ * One value or an array of values, as JSON-LD writes a property that may repeat. Items that fail are dropped, and a
+ * value that fails is no items.
+ */
+export function many<Parsed>(item: Schema<Parsed>): Schema<Parsed[]> {
+  return schema((value) => ({
+    value: [value]
+      .flat()
+      .map((entry) => item['~standard'].validate(entry))
+      .flatMap((result) => (result.issues ? [] : [result.value])),
+  }))
+}
+
+/**
  * A date `Date` can read, such as X's `Tue Jul 28 12:00:00 +0000 2026`, as an ISO 8601 string. Fails when it cannot
  * read the date.
  */

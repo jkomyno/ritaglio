@@ -6,8 +6,10 @@ import {
   entries,
   lazy,
   literal,
+  many,
   number,
   object,
+  oneOf,
   parse,
   string,
   transform,
@@ -142,4 +144,21 @@ test('a Ritaglio schema declares its output type and decodes a result through ri
 
   expect(output).toBe('typed')
   expect(decoded).toEqual({ title: 'A', source: 'article' })
+})
+
+test('oneOf takes the first schema that parses, and fails with the last one when none does', () => {
+  const name = oneOf(
+    string,
+    transform(object({ name: string }), ({ name: value }) => value),
+  )
+
+  expect(parse(name, 'Ada')).toEqual({ value: 'Ada' })
+  expect(parse(name, { name: 'Ada', id: 1 })).toEqual({ value: 'Ada' })
+  expect(parse(name, 1)).toEqual({ issues: [{ message: 'Expected an object.' }] })
+})
+
+test('many reads one value or an array of values, and drops the items that fail', () => {
+  expect(parse(many(string), 'a')).toEqual({ value: ['a'] })
+  expect(parse(many(string), ['a', 1, 'b'])).toEqual({ value: ['a', 'b'] })
+  expect(parse(many(string), undefined)).toEqual({ value: [] })
 })

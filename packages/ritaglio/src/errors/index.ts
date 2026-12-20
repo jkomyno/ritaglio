@@ -51,6 +51,7 @@ export interface ErrorCodeTable {
   readonly 'ritaglio/github': readonly [...typeof EXTRACTION_ERROR_CODES, 'emptyRepository']
   readonly 'ritaglio/hackernews': typeof EXTRACTION_ERROR_CODES
   readonly 'ritaglio/huggingface': typeof EXTRACTION_ERROR_CODES
+  readonly 'ritaglio/job': typeof EXTRACTION_ERROR_CODES
   readonly 'ritaglio/reddit': typeof EXTRACTION_ERROR_CODES
   /** Adds `unsupportedContent`: the post has no text, media, or article content Ritaglio can render. */
   readonly 'ritaglio/x': readonly [...typeof EXTRACTION_ERROR_CODES, 'unsupportedContent']
@@ -67,6 +68,7 @@ export const ERROR_CODES: ErrorCodeTable = Object.freeze({
   'ritaglio/github': Object.freeze([...EXTRACTION_ERROR_CODES, 'emptyRepository'] as const),
   'ritaglio/hackernews': EXTRACTION_ERROR_CODES,
   'ritaglio/huggingface': EXTRACTION_ERROR_CODES,
+  'ritaglio/job': EXTRACTION_ERROR_CODES,
   'ritaglio/reddit': EXTRACTION_ERROR_CODES,
   'ritaglio/x': Object.freeze([...EXTRACTION_ERROR_CODES, 'unsupportedContent'] as const),
   'ritaglio/schema': Object.freeze(['invalidDocument'] as const),

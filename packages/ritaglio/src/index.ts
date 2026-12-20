@@ -4,6 +4,7 @@ import { ERROR_CODES, RitaglioError } from './errors'
 import { matchGitHubUrl, matchGitHubWorkItemUrl } from './github/url'
 import { isHackerNewsItemUrl, matchHackerNewsUrl } from './hackernews/url'
 import { matchHuggingFaceUrl } from './huggingface/url'
+import { matchJobUrl } from './job/url'
 import { matchRedditUrl } from './reddit/url'
 import { matchXUrl } from './x/url'
 import { matchYouTubeUrl } from './youtube/url'
@@ -14,6 +15,7 @@ import type { ErrorCodeTable } from './errors'
 import type { GitHubExtraction, GitHubSettings, GitHubWorkItemExtraction } from './github/index'
 import type { HackerNewsExtraction, HackerNewsSettings } from './hackernews/index'
 import type { HuggingFaceExtraction, HuggingFaceSettings } from './huggingface/index'
+import type { JobExtraction } from './job/index'
 import type { CommonOptions, SourceId } from './internal/options'
 import type { UrlReference, UrlReferenceOf } from './internal/reference'
 import type { RedditExtraction, RedditSettings } from './reddit/index'
@@ -32,6 +34,7 @@ export type Extraction =
   | GitHubWorkItemExtraction
   | HackerNewsExtraction
   | HuggingFaceExtraction
+  | JobExtraction
   | RedditExtraction
   | XExtraction
   | YouTubeExtraction
@@ -76,6 +79,7 @@ const matchers: { [S in SourceId]: (url: string) => UrlReferenceOf<S> | undefine
   github: matchGitHubUrl,
   hackernews: matchHackerNewsUrl,
   huggingface: matchHuggingFaceUrl,
+  job: matchJobUrl,
   reddit: matchRedditUrl,
   x: matchXUrl,
   youtube: matchYouTubeUrl,
@@ -95,6 +99,7 @@ const ROUTE_ORDER: readonly SourceId[] = [
   'arxiv',
   'github',
   'huggingface',
+  'job',
   'article',
 ]
 
@@ -165,6 +170,7 @@ const run: { [S in SourceId]: (url: string, options: ExtractOptions) => Promise<
     (await import('./hackernews/index')).extractHackerNews(url, { ...common(options), ...options.hackernews }),
   huggingface: async (url, options) =>
     (await import('./huggingface/index')).extractHuggingFace(url, { ...common(options), ...options.huggingface }),
+  job: async (url, options) => (await import('./job/index')).extractJob(url, common(options)),
   reddit: async (url, options) =>
     (await import('./reddit/index')).extractReddit(url, { ...common(options), ...options.reddit }),
   x: async (url, options) => (await import('./x/index')).extractX(url, { ...common(options), ...options.x }),

@@ -312,7 +312,10 @@ export function renderContent(
         return ''
       }
 
-      const heading = children().trim()
+      // A heading is already strong, so emphasis that covers all of it, as editors write, is left out.
+      const heading = children()
+        .trim()
+        .replace(/^\*\*([^*]+)\*\*$/, '$1')
 
       return heading ? block('#'.repeat(Number(name[1])) + ' ' + heading) : ''
     }

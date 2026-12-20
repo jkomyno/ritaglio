@@ -8,10 +8,12 @@ import { parsePage } from './document'
 import { readEntry } from './feed'
 import { renderContent } from '../internal/html-markdown/render'
 import { matchArticleUrl } from './url'
+import { compact } from '../internal/record'
 
 import type { ExtractionEnvelope } from '../internal/extraction'
 import type { RitaglioError } from '../errors'
 import type { CommonOptions } from '../internal/options'
+import type { JobFacts } from '../internal/job-facts'
 
 export {
   ArticleError,
@@ -21,6 +23,7 @@ export {
   type ArticleErrorPage,
 } from './error'
 export type { ArticleDeclaredLink } from './declared-links'
+export type { JobEmployment, JobFacts, JobSalary, JobSalaryPeriod, JobWorkplace } from '../internal/job-facts'
 
 /** Settings for `ritaglio/article`. `ExtractOptions` accepts them under `article`. */
 export interface ArticleSettings {
@@ -49,6 +52,11 @@ export interface ArticleExtraction extends ExtractionEnvelope<'article'> {
   feedUrl?: string
   /** Documentation and API links advertised by the publisher. */
   declaredLinks?: ArticleDeclaredLink[]
+  /**
+   * What the job posting the page declares in its JSON-LD states about the job, such as on a company's own careers
+   * page. `ritaglio/job` reads the same facts, and job boards' own data besides.
+   */
+  job?: JobFacts
 }
 
 const PUBLISHER: Source = { name: 'The publisher', error: ArticleError }
@@ -211,8 +219,8 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
         bodyFrom = 'declared'
       }
 
-      authors = authors.length || !declared.author ? authors : [declared.author]
-      publishedAt ??= declared.publishedAt
+      authors = authors.length > 0 || !declared.job?.company ? authors : [declared.job.company]
+      publishedAt ??= declared.job?.publishedAt
     }
 
     if (feedUrl && policy !== 'off' && (policy === 'prefer' || content.markdown.length < THIN_BODY)) {
@@ -259,6 +267,7 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
       bodyFrom,
       feedUrl,
       ...(declaredLinks.length ? { declaredLinks } : {}),
+      ...(declared?.job && { job: compact(declared.job) }),
     }
   })
 }

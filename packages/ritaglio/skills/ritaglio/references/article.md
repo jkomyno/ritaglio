@@ -2,7 +2,7 @@
 
 `extractArticle(url, options)` reads a public article without running page JavaScript. `extract` uses it for HTTP and HTTPS URLs that no dedicated source accepts.
 
-Fields beyond the shared ones include `authors` (publisher order), `publishedAt`, `language`, `description`, `thumbnailUrl`, `bodyFrom` (`'page'`, `'feed'`, or `'declared'`), `feedUrl`, and optional `declaredLinks` for advertised API and documentation links.
+Fields beyond the shared ones include `authors` (publisher order), `publishedAt`, `language`, `description`, `thumbnailUrl`, `bodyFrom` (`'page'`, `'feed'`, or `'declared'`), `feedUrl`, optional `declaredLinks` for advertised API and documentation links, and optional `job` with the facts of a `JobPosting` the page declares. See [job.md](job.md).
 
 Pass `feed` (`'auto'` by default, `'prefer'`, or `'off'`) and `preferMarkdown` under `article` to `extract`, or at the top level to `extractArticle`.
 
