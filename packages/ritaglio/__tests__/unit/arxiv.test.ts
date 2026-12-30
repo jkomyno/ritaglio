@@ -3,6 +3,7 @@ import { parseAST } from 'md4x/napi'
 import { extract } from 'ritaglio'
 import { extractArxiv } from 'ritaglio/arxiv'
 
+import { pdfBytes } from '../pdf-bytes'
 import { renderMarkdownMath } from '../render-math'
 
 const abstractUrl = 'https://arxiv.org/abs/2506.11992'
@@ -19,45 +20,6 @@ const markup = `<nav>skip navigation</nav><article class="ltx_document"><h1 clas
 const pdfUrl = 'https://arxiv.org/pdf/2506.11992v1'
 const html = (value: string) => new Response(value, { headers: { 'Content-Type': 'text/html; charset=UTF-8' } })
 const missing = () => new Response(null, { status: 404 })
-
-/** A PDF with one page per entry, each holding one line of text. An empty entry is a page without text. */
-function pdfBytes(pages: string[]): Uint8Array<ArrayBuffer> {
-  const font = '<< /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>'
-  const kids = pages.map((_page, index) => 3 + index * 2 + ' 0 R').join(' ')
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [' + kids + '] /Count ' + pages.length + ' >>',
-  ]
-
-  for (const [index, text] of pages.entries()) {
-    const stream = text ? 'BT /F1 12 Tf 72 720 Td (' + text + ') Tj ET' : ''
-
-    objects.push(
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ' +
-        (4 + index * 2) +
-        ' 0 R /Resources ' +
-        font +
-        ' >>',
-      '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream',
-    )
-  }
-
-  let file = '%PDF-1.4\n'
-  const offsets: number[] = []
-
-  for (const [index, object] of objects.entries()) {
-    offsets.push(file.length)
-    file += index + 1 + ' 0 obj\n' + object + '\nendobj\n'
-  }
-
-  const xref = file.length
-
-  file += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n'
-  file += offsets.map((offset) => String(offset).padStart(10, '0') + ' 00000 n \n').join('')
-  file += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n'
-
-  return new TextEncoder().encode(file)
-}
 
 const pdf = (pages: string[]) => new Response(pdfBytes(pages), { headers: { 'Content-Type': 'application/pdf' } })
 test.each([
@@ -131,6 +93,7 @@ test.each([false, true])('reads the PDF when arXiv has no HTML rendering (advert
   expect(paper).toMatchObject({
     format: 'pdf',
     pageCount: 3,
+    pagesRead: 3,
     pdfUrl,
     formulas: [],
     skipped: [{ format: 'html', reason: 'missing' }],
@@ -167,6 +130,27 @@ test('reads the PDF of a paper that has an HTML rendering when only pdf is reque
 
   expect(requests).toEqual([abstractUrl + 'v1', pdfUrl])
   expect({ format, pageCount, skipped: paper.skipped }).toEqual({ format: 'pdf', pageCount: 1, skipped: [] })
+})
+test('reads every page of a long PDF', async () => {
+  const pages = Array.from({ length: 620 }, (_page, index) => 'Page ' + (index + 1) + '.')
+  const paper = await extractArxiv(abstractUrl, {
+    formats: ['pdf'],
+    fetch: async (url) => (url === abstractUrl ? html(meta) : pdf(pages)),
+  })
+
+  expect(paper).toMatchObject({ format: 'pdf', pageCount: 620, pagesRead: 620 })
+  expect(paper.markdown).toContain('<!-- page 620 -->\n\nPage 620.')
+})
+test('returns the pages read so far when the deadline is near', async () => {
+  const paper = await extractArxiv(abstractUrl, {
+    formats: ['pdf'],
+    timeoutMs: 450,
+    fetch: async (url) => (url === abstractUrl ? html(meta) : pdf(['First page.', 'Second page.', 'Third page.'])),
+  })
+
+  expect(paper).toMatchObject({ format: 'pdf', pageCount: 3, pagesRead: 1 })
+  expect(paper.markdown).toContain('First page.')
+  expect(paper.markdown).not.toContain('Second page.')
 })
 test('follows the order of formats and never downloads a PDF that is not listed', async () => {
   const requests: string[] = []

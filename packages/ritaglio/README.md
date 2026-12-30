@@ -156,20 +156,20 @@ declare function extract(url: string, options?: ExtractOptions): Promise<Extract
 declare function classify(url: string, options?: ClassifyOptions): UrlReference | undefined
 ```
 
-| Option        | Type                               | Default                                   | Effect                                                                                                                                           |
-| ------------- | ---------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `timeoutMs`   | `number`                           | `20000`                                   | One deadline for the whole extraction, across all its requests. `Infinity` turns it off. Any other value must be above 0 and at most 2147483647. |
-| `signal`      | `AbortSignal`                      | none                                      | Aborting rejects with the signal's reason, not with a Ritaglio error.                                                                            |
-| `fetch`       | `(url, init) => Promise<Response>` | `globalThis.fetch`                        | Makes every request, including each redirect hop. Pass `init` on unchanged. See [Guard untrusted URLs](#guard-untrusted-urls).                   |
-| `env`         | `CredentialEnv`                    | none                                      | Credentials, read by name. Pass `process.env` or an object literal.                                                                              |
-| `sources`     | `SourceId[]`                       | every source                              | The sources that may run. An empty list or an unknown name throws `invalidOptions`.                                                              |
-| `article`     | `{ feed, preferMarkdown }`         | `{ feed: 'auto', preferMarkdown: false }` | Settings for web articles. See [Web articles](#web-articles).                                                                                    |
-| `x`           | `{ mode, transcripts }`            | `{ mode: 'thread', transcripts: true }`   | Settings for X. See [X](#x-posts-articles-and-threads).                                                                                          |
-| `reddit`      | `{ provider }`                     | from `env`                                | Settings for Reddit. See [Reddit](#reddit-posts).                                                                                                |
-| `github`      | `{ licenses, languages }`          | `{ licenses: true, languages: true }`     | Settings for GitHub repositories. See [GitHub](#github-repositories).                                                                            |
-| `hackernews`  | `{ maxComments }`                  | `{ maxComments: 50 }`                     | Settings for Hacker News. See [Hacker News](#hacker-news-items).                                                                                 |
-| `huggingface` | `{ revision }`                     | the default branch                        | Settings for Hugging Face. See [Hugging Face](#hugging-face-models-and-datasets).                                                                |
-| `youtube`     | `{ timestamps, publishedAt }`      | `{ timestamps: true, publishedAt: true }` | Settings for YouTube. See [YouTube](#youtube-videos).                                                                                            |
+| Option        | Type                               | Default                                              | Effect                                                                                                                                           |
+| ------------- | ---------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `timeoutMs`   | `number`                           | `20000`                                              | One deadline for the whole extraction, across all its requests. `Infinity` turns it off. Any other value must be above 0 and at most 2147483647. |
+| `signal`      | `AbortSignal`                      | none                                                 | Aborting rejects with the signal's reason, not with a Ritaglio error.                                                                            |
+| `fetch`       | `(url, init) => Promise<Response>` | `globalThis.fetch`                                   | Makes every request, including each redirect hop. Pass `init` on unchanged. See [Guard untrusted URLs](#guard-untrusted-urls).                   |
+| `env`         | `CredentialEnv`                    | none                                                 | Credentials, read by name. Pass `process.env` or an object literal.                                                                              |
+| `sources`     | `SourceId[]`                       | every source                                         | The sources that may run. An empty list or an unknown name throws `invalidOptions`.                                                              |
+| `article`     | `{ feed, preferMarkdown, pdf }`    | `{ feed: 'auto', preferMarkdown: false, pdf: true }` | Settings for web articles. See [Web articles](#web-articles).                                                                                    |
+| `x`           | `{ mode, transcripts }`            | `{ mode: 'thread', transcripts: true }`              | Settings for X. See [X](#x-posts-articles-and-threads).                                                                                          |
+| `reddit`      | `{ provider }`                     | from `env`                                           | Settings for Reddit. See [Reddit](#reddit-posts).                                                                                                |
+| `github`      | `{ licenses, languages }`          | `{ licenses: true, languages: true }`                | Settings for GitHub repositories. See [GitHub](#github-repositories).                                                                            |
+| `hackernews`  | `{ maxComments }`                  | `{ maxComments: 50 }`                                | Settings for Hacker News. See [Hacker News](#hacker-news-items).                                                                                 |
+| `huggingface` | `{ revision }`                     | the default branch                                   | Settings for Hugging Face. See [Hugging Face](#hugging-face-models-and-datasets).                                                                |
+| `youtube`     | `{ timestamps, publishedAt }`      | `{ timestamps: true, publishedAt: true }`            | Settings for YouTube. See [YouTube](#youtube-videos).                                                                                            |
 
 Each source's settings apply only when that source runs, so one options object can carry settings for every source.
 
@@ -211,15 +211,15 @@ try {
 
 A Ritaglio error has these fields:
 
-| Field          | Type                  | Value                                                                                                            |
-| -------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `code`         | `string`              | One of the codes below.                                                                                          |
-| `moduleName`   | `RitaglioModuleName`  | The entry that threw it, such as `'ritaglio'`, `'ritaglio/github'`, or `'ritaglio/schema'`.                      |
-| `message`      | `string`              | A sentence for logs and people. Do not parse it.                                                                 |
-| `status`       | `number \| undefined` | The upstream HTTP status, when a response caused the failure.                                                    |
-| `retryAfterMs` | `number \| undefined` | With `rateLimited` only: milliseconds until the provider accepts another request, when it said so.               |
-| `contentType`  | `string \| undefined` | With `invalidDocument` only: the media type of a response the source does not read, such as `'application/pdf'`. |
-| `cause`        | `unknown`             | The underlying error, such as a network error.                                                                   |
+| Field          | Type                  | Value                                                                                                                                           |
+| -------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `code`         | `string`              | One of the codes below.                                                                                                                         |
+| `moduleName`   | `RitaglioModuleName`  | The entry that threw it, such as `'ritaglio'`, `'ritaglio/github'`, or `'ritaglio/schema'`.                                                     |
+| `message`      | `string`              | A sentence for logs and people. Do not parse it.                                                                                                |
+| `status`       | `number \| undefined` | The upstream HTTP status, when a response caused the failure.                                                                                   |
+| `retryAfterMs` | `number \| undefined` | With `rateLimited` only: milliseconds until the provider accepts another request, when it said so.                                              |
+| `contentType`  | `string \| undefined` | With `invalidDocument` only: the media type of a response the source does not read, or of a PDF it could not read, such as `'application/pdf'`. |
+| `cause`        | `unknown`             | The underlying error, such as a network error.                                                                                                  |
 
 `error.toJSON()` returns `{ name, moduleName, code, message, status?, retryAfterMs?, contentType? }`, so `JSON.stringify(error)` keeps the message. An `ArticleError` adds [`page`](#pages-that-cannot-be-read) when the page described itself. The agent tool below returns it to the model.
 
@@ -329,7 +329,7 @@ const doc = await extract('https://example.org/', { fetch: publicFetch })
 Ritaglio limits the URLs and raw HTML it emits outside code spans and blocks.
 
 - Every link and image destination is an absolute `http://` or `https://` URL without a user name or password.
-- The only raw HTML is `<br>` inside table cells (articles, GitHub, Hugging Face), `<em>` and `</em>` where X italic and bold overlap, and HTML comments. Ritaglio writes two comments, both in arXiv Markdown: the empty `<!---->`, which separates adjacent runs of text, and `<!-- page 3 -->`, which marks the start of a PDF page.
+- The only raw HTML is `<br>` inside table cells (articles, GitHub, Hugging Face), `<em>` and `</em>` where X italic and bold overlap, and HTML comments. Ritaglio writes two comments: the empty `<!---->`, which separates adjacent runs of text in arXiv Markdown, and `<!-- page 3 -->`, which marks the start of a PDF page.
 
 Ritaglio escapes or converts author HTML and drops URL schemes such as `javascript:` from Markdown links. It keeps verbatim input in Reddit's `authorMarkdown` and Hugging Face's `card.authorMarkdown`. Treat those fields as untrusted input. Ritaglio escapes YouTube descriptions and transcripts as plain text.
 
@@ -384,21 +384,35 @@ console.log(article.title, article.authors, article.publishedAt)
 
 Ritaglio reads the publisher's HTML without running JavaScript. To request Markdown with HTML as a fallback, pass `preferMarkdown: true` to `extractArticle`. Pass `{ article: { preferMarkdown: true } }` to `extract`.
 
-| Field           | Type                                 | Value                                                                                                                                   |
-| --------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `authors`       | `string[]`                           | In publisher order. Empty when the page declares no authors.                                                                            |
-| `publishedAt`   | `string \| undefined`                | As precise as the publisher gave it.                                                                                                    |
-| `language`      | `string \| undefined`                |                                                                                                                                         |
-| `description`   | `string \| undefined`                |                                                                                                                                         |
-| `thumbnailUrl`  | `string \| undefined`                |                                                                                                                                         |
-| `bodyFrom`      | `'page' \| 'feed' \| 'declared'`     | Whether the body came from the page, from a matching RSS or Atom entry, or from text the page declares outside its body.                |
-| `feedUrl`       | `string \| undefined`                | The feed the page advertises.                                                                                                           |
-| `declaredLinks` | `ArticleDeclaredLink[] \| undefined` | Up to 20 documentation or API links from the HTTP `Link` header or HTML head. Each has a `url`, `relations`, and optional media `type`. |
-| `job`           | `JobFacts \| undefined`              | What a `JobPosting` the page declares states about the job, as on a company's own careers page. See [job postings](#job-postings).      |
+| Field           | Type                                      | Value                                                                                                                                             |
+| --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authors`       | `string[]`                                | In publisher order. Empty when the page declares no authors.                                                                                      |
+| `publishedAt`   | `string \| undefined`                     | As precise as the publisher gave it.                                                                                                              |
+| `language`      | `string \| undefined`                     |                                                                                                                                                   |
+| `description`   | `string \| undefined`                     |                                                                                                                                                   |
+| `thumbnailUrl`  | `string \| undefined`                     |                                                                                                                                                   |
+| `bodyFrom`      | `'page' \| 'feed' \| 'declared' \| 'pdf'` | Whether the body came from the page, from a matching RSS or Atom entry, from text the page declares outside its body, or from the pages of a PDF. |
+| `pageCount`     | `number \| undefined`                     | `bodyFrom: 'pdf'` only. The number of pages in the PDF.                                                                                           |
+| `pagesRead`     | `number \| undefined`                     | `bodyFrom: 'pdf'` only. How many pages were read, from the first. Lower than `pageCount` when the deadline came before the last page.             |
+| `feedUrl`       | `string \| undefined`                     | The feed the page advertises.                                                                                                                     |
+| `declaredLinks` | `ArticleDeclaredLink[] \| undefined`      | Up to 20 documentation or API links from the HTTP `Link` header or HTML head. Each has a `url`, `relations`, and optional media `type`.           |
+| `job`           | `JobFacts \| undefined`                   | What a `JobPosting` the page declares states about the job, as on a company's own careers page. See [job postings](#job-postings).                |
 
 `citationUrl` equals `canonicalUrl`, the page's declared canonical URL. `title` falls back to `canonicalUrl` when the page has no title, and then `markdown` has no title heading.
 
 With the default `feed: 'auto'`, Ritaglio reads an advertised feed when the page body is shorter than 320 Markdown characters. Use `'prefer'` to use a matching feed entry whenever there is one. Use `'off'` to skip the feed.
+
+When a URL answers with a PDF, Ritaglio downloads it and reads the text of each page, and sets `bodyFrom` to `'pdf'`. `markdown` holds each page after a `<!-- page 3 -->` comment, as for an [arXiv PDF](#arxiv-papers). `title`, `authors`, and `publishedAt` come from the PDF's own metadata: its title, its author, and the date it was created. A PDF without a title is named after its file. Pass `pdf: false` to leave PDFs alone.
+
+```ts
+import { extractArticle } from 'ritaglio/article'
+
+const paper = await extractArticle('https://bitcoin.org/bitcoin.pdf')
+
+if (paper.bodyFrom === 'pdf') {
+  console.log(paper.pagesRead, 'of', paper.pageCount, 'pages')
+}
+```
 
 Some pages draw their body with JavaScript, as job boards such as Ashby and Gem do. Ritaglio then reads the text the page declares instead, and sets `bodyFrom` to `'declared'`. A schema.org `JobPosting` in the page's JSON-LD replaces the page body when it is at least half as long, because it is the whole posting without the page's header and application form. A description of at least 200 words replaces a page body shorter than 320 Markdown characters. A `JobPosting` also gives `datePosted` as `publishedAt` and its hiring organization as the author when the page names none, whichever body Ritaglio keeps.
 
@@ -409,7 +423,10 @@ Some pages draw their body with JavaScript, as job boards such as Ashby and Gem 
 - A feed entry counts only when its URL matches the requested, redirected, or canonical article URL. A summary-only entry falls back to the page.
 - For a Markdown response, Ritaglio cites the final URL and resolves relative links and images against that URL. Authors and thumbnails may be absent. Ritaglio returns declared links without fetching them.
 - Ritaglio checks the byte order mark first, then the `Content-Type` charset, then the document's HTML or XML encoding declaration.
-- An HTTP 403 throws `accessDenied` with `status: 403`. A PDF response throws `invalidDocument` with `contentType: 'application/pdf'`, so a caller can hand the URL to its own PDF reader without a second request to learn the type.
+- An HTTP 403 throws `accessDenied` with `status: 403`.
+- A PDF has no page limit. Ritaglio reads one page at a time and stops half a second before the deadline, so a long PDF on a slow machine returns its first pages with `pagesRead` below `pageCount` instead of throwing `timeout`. Raise `timeoutMs` to read further. A download that does not finish in time still throws `timeout`.
+- A PDF over 32 MiB throws `responseTooLarge`. A PDF without any text, such as a scan, or one that cannot be parsed throws `invalidDocument` with `contentType: 'application/pdf'`. So does every PDF response under `pdf: false`, before anything is downloaded, so a caller can hand the URL to its own PDF reader without a second request to learn the type.
+- PDF text does not keep the structure of headings, formulas, or tables, and a PDF result has no `links` or `images`.
 - An `ArticleError` has a `page` field with the page's `title`, `description`, and `thumbnailUrl` when Ritaglio could not read the article but the publisher still described it. See [pages that cannot be read](#pages-that-cannot-be-read).
 
 #### Pages that cannot be read
@@ -661,7 +678,7 @@ if (paper.format === 'html') {
 
   console.log(equation?.markdownTex, equation?.sourceUrl)
 } else if (paper.format === 'pdf') {
-  console.log(paper.pageCount, paper.markdown)
+  console.log(paper.pagesRead, paper.pageCount, paper.markdown)
 } else {
   console.log(paper.abstract, paper.pdfUrl)
 }
@@ -699,6 +716,7 @@ Abstract, HTML, and PDF URLs read the same paper, and the URL's spelling does no
 | `pdfUrl`      | `string`                        | The versioned PDF.                                                                                                                             |
 | `htmlUrl`     | `string`                        | `format: 'html'` only.                                                                                                                         |
 | `pageCount`   | `number`                        | `format: 'pdf'` only. The number of pages in the PDF.                                                                                          |
+| `pagesRead`   | `number`                        | `format: 'pdf'` only. How many pages were read, from the first. Lower than `pageCount` when the deadline came before the last page.            |
 | `authors`     | `string[]`                      |                                                                                                                                                |
 | `abstract`    | `string`                        | As arXiv's metadata gives it, with TeX.                                                                                                        |
 | `formulas`    | `ArxivFormula[]`                | Each has `mathml`, the author's `tex` when available, `markdownTex`, `display`, `sourceUrl`, and `section`. Empty unless `format` is `'html'`. |
@@ -714,8 +732,8 @@ Abstract, HTML, and PDF URLs read the same paper, and the URL's spelling does no
 - A format gives way to the next one when arXiv does not offer it, when it cannot be read, or when it is over the size limit. Any other failure, such as `rateLimited` or `timeout`, is thrown at once.
 - When none of `formats` can be read, the call throws `unavailable`. Its message names each format and reason, and `cause` is the last failure. The default list always ends with the abstract, so it does not throw this way.
 - For `format: 'pdf'`, `markdown` holds the abstract and then the text of each page after a `<!-- page 3 -->` comment. Pages without text are left out. PDF text does not keep the structure of formulas, headings, or tables.
-- Ritaglio reads the first 500 pages of a PDF. A PDF without any text, such as a scan, counts as unreadable.
-- The PDF is read with [unpdf](https://github.com/unjs/unpdf), which is imported only when a PDF is read. Parsing a large PDF takes time, so raise `timeoutMs` when you force `pdf`.
+- A PDF has no page limit. Ritaglio reads one page at a time and stops half a second before the deadline, so a very long PDF returns its first pages with `pagesRead` below `pageCount` instead of throwing `timeout`. Raise `timeoutMs` to read further. A PDF without any text, such as a scan, counts as unreadable.
+- The PDF is read with [unpdf](https://github.com/unjs/unpdf), which is imported only when a PDF is read.
 
 </details>
 
@@ -1003,7 +1021,7 @@ All sources share the following request rules.
 - Requests send `User-Agent: ritaglio (+https://github.com/jkomyno/ritaglio)` and `credentials: 'omit'`.
 - Ritaglio follows up to five redirects in its own loop, through your `fetch`. Articles and job posting pages follow redirects to any origin. Every other source stays on the provider's origin, so a token never leaves it. A sixth redirect, a non-http(s) destination, or a destination with a user name or password throws `upstreamFailure`.
 - Every request is a `GET`, except YouTube's player request, a `POST` with a JSON body. Your `fetch` receives the method and the body in `init`.
-- Size limits per downloaded document: 2 MiB for X and Reddit, 4 MiB for Hacker News, job board APIs, and YouTube's player response, 8 MiB for articles, job posting pages, and GitHub, 12 MiB for Hugging Face, 16 MiB for arXiv pages and YouTube captions, and 32 MiB for an arXiv PDF. An oversized `Content-Length` fails before the body is read.
+- Size limits per downloaded document: 2 MiB for X and Reddit, 4 MiB for Hacker News, job board APIs, and YouTube's player response, 8 MiB for articles, job posting pages, and GitHub, 12 MiB for Hugging Face, 16 MiB for arXiv pages and YouTube captions, and 32 MiB for a PDF, from arXiv or from any other URL. An oversized `Content-Length` fails before the body is read.
 - When an extraction settles, Ritaglio aborts its requests still in flight, and the deadline applies even to a `fetch` that ignores `init.signal`.
 - Ritaglio returns media URLs. It does not download images or videos.
 

@@ -13,7 +13,7 @@ export interface ExtractionEnvelope<S extends SourceId> {
   /**
    * Readable Markdown. Outside code spans and blocks, every link and image destination is absolute http(s) without
    * credentials, and the only raw HTML is `<br>` in table cells, `<em>` and `</em>` where X italic and bold overlap,
-   * and HTML comments (Ritaglio writes only `<!---->`, in arXiv Markdown).
+   * and HTML comments (Ritaglio writes only `<!---->`, in arXiv Markdown, and `<!-- page 3 -->` before a PDF page).
    */
   markdown: string
   /**

@@ -57,7 +57,7 @@ Import a source subpath to call it directly. Pass its settings at the top level 
 - `fetch`: `(url, init) => Promise<Response>`. It makes every request, including each redirect hop. Pass `init` on unchanged. Use it for a proxy, a cache, a `User-Agent`, a URL guard, or test fixtures.
 - `env`: credentials by name. Ritaglio never reads `process.env` itself. It reads `GH_TOKEN`, then `GITHUB_TOKEN`, for GitHub, `HF_TOKEN` for Hugging Face, and `REDDIT_ACCESS_TOKEN` for Reddit. Every source works without them.
 - `sources`: the sources allowed to run, such as `['arxiv', 'github']`. The result type narrows to them.
-- `article: { feed, preferMarkdown }`, `x: { mode, transcripts }`, `reddit: { provider }`, `hackernews: { maxComments }`, `github: { licenses, languages }`, `huggingface: { revision }`, and `youtube: { timestamps, publishedAt }` apply when the named source runs.
+- `article: { feed, preferMarkdown, pdf }`, `x: { mode, transcripts }`, `reddit: { provider }`, `hackernews: { maxComments }`, `github: { licenses, languages }`, `huggingface: { revision }`, and `youtube: { timestamps, publishedAt }` apply when the named source runs.
 
 ## Discover related work
 

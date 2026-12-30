@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test'
 import { extract } from 'ritaglio'
 import { extractArticle } from 'ritaglio/article'
 
+import { pdfBytes } from '../pdf-bytes'
+
 const url = 'https://example.org/posts/demo?lang=en'
 const feed = 'https://example.org/feed.xml'
 const head = '<title>Site title</title><link rel="alternate" type="application/rss+xml" href="/feed.xml">'
@@ -9,6 +11,8 @@ const page = (body: string, extraHead = '') =>
   '<html><head>' + head + extraHead + '</head><body>' + body + '</body></html>'
 const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } })
 const xml = (body: string) => new Response(body, { headers: { 'content-type': 'application/xml' } })
+const pdf = (...input: Parameters<typeof pdfBytes>) =>
+  new Response(pdfBytes(...input), { headers: { 'content-type': 'application/pdf' } })
 
 test('negotiates Markdown for a docs URL and returns its links and declarations', async () => {
   const result = await extract(url, {
@@ -206,6 +210,88 @@ test('uses one request for a complete page even when a feed is advertised', asyn
 })
 
 const failure = (promise: ReturnType<typeof extractArticle>) => promise.catch((error: unknown) => error)
+
+test('reads a URL that answers with a PDF as the text of its pages', async () => {
+  const accepts: (string | null)[] = []
+  const result = await extract(url, {
+    fetch: async (_input, init) => {
+      accepts.push(new Headers(init?.headers).get('accept'))
+
+      return pdf(['First page.', '', '# Not a heading'], {
+        title: 'Notes on   sets',
+        author: 'Ada Lovelace, Alan Turing',
+        creationDate: "D:20241203101500+01'00'",
+      })
+    },
+  })
+
+  expect(accepts).toEqual(['text/html, application/xhtml+xml', 'application/pdf'])
+  expect(result).toEqual({
+    source: 'article',
+    canonicalUrl: url,
+    citationUrl: url,
+    title: 'Notes on sets',
+    markdown: '# Notes on sets\n\n<!-- page 1 -->\n\nFirst page.\n\n<!-- page 3 -->\n\n\\# Not a heading\n',
+    links: [],
+    images: [],
+    authors: ['Ada Lovelace', 'Alan Turing'],
+    publishedAt: '2024-12-03T09:15:00.000Z',
+    bodyFrom: 'pdf',
+    pageCount: 3,
+    pagesRead: 3,
+  })
+})
+test('titles a PDF that declares no title by its file name', async () => {
+  const result = await extractArticle('https://example.org/books/Real%20analysis.PDF?v=50', {
+    fetch: async () => pdf(['Only page.']),
+  })
+
+  expect(result).toMatchObject({ title: 'Real analysis', authors: [], bodyFrom: 'pdf', pageCount: 1, pagesRead: 1 })
+  expect(result.publishedAt).toBeUndefined()
+})
+test('returns the pages of a PDF read so far when the deadline is near', async () => {
+  const result = await extractArticle(url, {
+    timeoutMs: 450,
+    fetch: async () => pdf(['First page.', 'Second page.', 'Third page.']),
+  })
+
+  expect(result).toMatchObject({ bodyFrom: 'pdf', pageCount: 3, pagesRead: 1 })
+  expect(result.markdown).toBe('# demo\n\n<!-- page 1 -->\n\nFirst page.\n')
+})
+test('does not download a PDF when pdf is off', async () => {
+  let requests = 0
+  const error = await failure(
+    extractArticle(url, {
+      pdf: false,
+      fetch: async () => {
+        requests += 1
+        return pdf(['Unused.'])
+      },
+    }),
+  )
+
+  expect(error).toMatchObject({ code: 'invalidDocument', status: 200, contentType: 'application/pdf' })
+  expect(requests).toBe(1)
+})
+test.each([
+  ['a PDF without text', () => pdf(['', '']), 'invalidDocument'],
+  [
+    'bytes that are not a PDF',
+    () => new Response('nope', { headers: { 'content-type': 'application/pdf' } }),
+    'invalidDocument',
+  ],
+  [
+    'a PDF over the size limit',
+    () =>
+      new Response('x', { headers: { 'content-type': 'application/pdf', 'content-length': String(33 * 1024 * 1024) } }),
+    'responseTooLarge',
+  ],
+] as const)('reports %s', async (_name, respond, code) => {
+  const error = await failure(extractArticle(url, { fetch: async () => respond() }))
+
+  expect(error).toMatchObject({ code, moduleName: 'ritaglio/article', status: 200 })
+  expect(error).toMatchObject(code === 'invalidDocument' ? { contentType: 'application/pdf' } : {})
+})
 
 test('rejects unsupported URLs, non-HTML resources and pages without readable content', async () => {
   expect(await failure(extractArticle('file:///test'))).toMatchObject({ code: 'invalidUrl' })

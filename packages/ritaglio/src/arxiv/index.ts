@@ -4,6 +4,7 @@ import { portableSource } from './math'
 import { escapeProse, InlineJoiner, renderPaper, type ArxivFormula } from './paper'
 import { ArxivError } from './error'
 import { matchArxivUrl } from './url'
+import { PDF_TYPE, readPdf } from '../internal/pdf'
 import { runExtraction, type ReadRequest, type Session, type Source } from '../internal/request'
 
 import type { ExtractionEnvelope } from '../internal/extraction'
@@ -51,14 +52,15 @@ export interface ArxivPaper extends ExtractionEnvelope<'arxiv'> {
 }
 
 type ArxivBody =
-  | { format: 'html'; htmlUrl: string; pageCount?: undefined }
-  | { format: 'pdf'; htmlUrl?: undefined; pageCount: number }
-  | { format: 'abstract'; htmlUrl?: undefined; pageCount?: undefined }
+  | { format: 'html'; htmlUrl: string; pageCount?: undefined; pagesRead?: undefined }
+  | { format: 'pdf'; htmlUrl?: undefined; pageCount: number; pagesRead: number }
+  | { format: 'abstract'; htmlUrl?: undefined; pageCount?: undefined; pagesRead?: undefined }
 
 /**
  * An arXiv paper. `format` says what `markdown` holds: `html` is the full text with formulas and adds `htmlUrl`,
- * `pdf` is the text of each page and adds `pageCount`, and `abstract` is the abstract alone. `F` narrows the type to
- * the formats that were requested.
+ * `pdf` is the text of each page and adds `pageCount` and `pagesRead`, which is lower than `pageCount` when the
+ * deadline came before the last page. `abstract` is the abstract alone. `F` narrows the type to the formats that were
+ * requested.
  */
 export type ArxivExtraction<F extends ArxivFormat = ArxivFormat> = ArxivPaper & Extract<ArxivBody, { format: F }>
 
@@ -150,8 +152,8 @@ const HTML: ReadRequest = {
 }
 
 const PDF: ReadRequest = {
-  accept: 'application/pdf',
-  contentTypes: ['application/pdf'],
+  accept: PDF_TYPE,
+  contentTypes: [PDF_TYPE],
   maxBytes: 32 * 1024 * 1024,
 }
 
@@ -218,12 +220,12 @@ const readers: { [F in ArxivFormat]: (metadata: Metadata, session: Session) => P
   },
   pdf: async ({ pdfUrl, abstract }, session) => {
     const { bytes } = await session.readBytes(pdfUrl, PDF)
-    const { readPdf } = await import('./pdf')
-    const { pageCount, markdown } = await readPdf(bytes)
+    const { pageCount, pagesRead, markdown } = await readPdf(bytes, { source: ARXIV, session })
 
     return {
       format: 'pdf',
       pageCount,
+      pagesRead,
       body: '## Abstract\n\n' + metadataMarkdown(abstract) + '\n\n' + markdown,
       formulas: [],
       links: [],

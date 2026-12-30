@@ -59,6 +59,8 @@ export interface ReadBytes {
 /** One extraction's view of the network, bound to its deadline and its source's error class. */
 export interface Session {
   readonly signal: AbortSignal
+  /** When the deadline ends the extraction, on the clock of {@link now}. `undefined` when `timeoutMs` is `Infinity`. */
+  readonly deadline: number | undefined
   readonly read: (url: string, request: ReadRequest) => Promise<ReadDocument>
   /** Like `read`, but resolves the body as bytes. `charset` is ignored. */
   readonly readBytes: (url: string, request: ReadRequest) => Promise<ReadBytes>
@@ -112,6 +114,7 @@ export async function runExtraction<T>(
   const transport: Transport = { source, fetcher: options.fetch ?? fetch, signal }
   const session: Session = {
     signal,
+    deadline: timeoutMs === Infinity ? undefined : now() + timeoutMs,
     read: async (url, request) => decode(await accept(await open(url, request, transport), request, source), request),
     readBytes: async (url, request) => accept(await open(url, request, transport), request, source),
     readOptional: async (url, request) => {
