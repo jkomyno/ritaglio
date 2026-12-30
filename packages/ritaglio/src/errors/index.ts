@@ -120,8 +120,8 @@ export abstract class RitaglioError<M extends RitaglioModuleName = RitaglioModul
   /** Milliseconds until the provider accepts another request, when it said so. Only with `rateLimited`. */
   readonly retryAfterMs: number | undefined
   /**
-   * Media type of a successful response that was not one the source reads, lowercase and without parameters, such as
-   * `'application/pdf'`. Only with `invalidDocument`.
+   * Media type of a successful response that was not one the source reads, or of a PDF that could not be read,
+   * lowercase and without parameters, such as `'application/pdf'`. Only with `invalidDocument`.
    */
   readonly contentType: string | undefined
 

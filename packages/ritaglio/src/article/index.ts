@@ -2,7 +2,8 @@ import { normalizeAuthorMarkdown } from '../internal/author-markdown'
 import { escapeMarkdown } from '../internal/markdown'
 import { ArticleError } from './error'
 import { errorPage, previewCard } from './metadata'
-import { runExtraction, type ReadDocument, type ReadRequest, type Source } from '../internal/request'
+import { PDF_TYPE, readPdf } from '../internal/pdf'
+import { runExtraction, type ReadDocument, type ReadRequest, type Session, type Source } from '../internal/request'
 import { declaredWebLinks, type ArticleDeclaredLink } from './declared-links'
 import { parsePage } from './document'
 import { readEntry } from './feed'
@@ -34,6 +35,11 @@ export interface ArticleSettings {
   readonly feed?: 'auto' | 'prefer' | 'off' | undefined
   /** Requests native Markdown first, with HTML as an acceptable alternative. Defaults to false. */
   readonly preferMarkdown?: boolean | undefined
+  /**
+   * Reads a URL that answers with a PDF as the text of its pages. Defaults to true. With `false` the PDF is not
+   * downloaded, and the call throws `invalidDocument` with `contentType: 'application/pdf'`.
+   */
+  readonly pdf?: boolean | undefined
 }
 
 export interface ExtractArticleOptions extends CommonOptions, ArticleSettings {}
@@ -45,10 +51,18 @@ export interface ArticleExtraction extends ExtractionEnvelope<'article'> {
   description?: string
   thumbnailUrl?: string
   /**
-   * Whether the body came from the page, from a matching feed entry, or from the text the page declares outside its
-   * body: a `JobPosting` in its JSON-LD, or a description long enough to be the whole text.
+   * Whether the body came from the page, from a matching feed entry, from the text the page declares outside its
+   * body (a `JobPosting` in its JSON-LD, or a description long enough to be the whole text), or from the pages of a
+   * PDF the URL answered with.
    */
-  bodyFrom: 'page' | 'feed' | 'declared'
+  bodyFrom: 'page' | 'feed' | 'declared' | 'pdf'
+  /** `bodyFrom: 'pdf'` only. The number of pages in the PDF. */
+  pageCount?: number
+  /**
+   * `bodyFrom: 'pdf'` only. How many pages were read, from the first. Lower than `pageCount` when the deadline came
+   * before the last page.
+   */
+  pagesRead?: number
   feedUrl?: string
   /** Documentation and API links advertised by the publisher. */
   declaredLinks?: ArticleDeclaredLink[]
@@ -110,6 +124,56 @@ const FEED: ReadRequest = {
   charset: 'xml',
   redirects: 'anyOrigin',
 }
+const PDF: ReadRequest = {
+  accept: PDF_TYPE,
+  contentTypes: [PDF_TYPE],
+  maxBytes: 32 * 1024 * 1024,
+  redirects: 'anyOrigin',
+}
+
+/** The name of the file a URL points to, without its extension, for a PDF that declares no title. */
+function fileTitle(url: string): string {
+  const name = new URL(url).pathname
+    .split('/')
+    .findLast(Boolean)
+    ?.replace(/\.pdf$/i, '')
+
+  try {
+    return (name && decodeURIComponent(name)) || url
+  } catch {
+    return name || url
+  }
+}
+
+/** Reads the PDF a URL answered with. The page request stopped at the headers, so this is the only download. */
+async function pdfArticle(url: string, session: Session): Promise<ArticleExtraction> {
+  const { bytes, url: location } = await session.readBytes(url, PDF)
+  const { title = fileTitle(location), ...pdf } = await readPdf(bytes, {
+    source: PUBLISHER,
+    session,
+    failure: { status: 200, contentType: PDF_TYPE },
+  })
+
+  return {
+    source: 'article',
+    canonicalUrl: location,
+    citationUrl: location,
+    title,
+    markdown: '# ' + escapeMarkdown(title) + '\n\n' + pdf.markdown + '\n',
+    links: [],
+    images: [],
+    authors: pdf.authors,
+    publishedAt: pdf.createdAt,
+    bodyFrom: 'pdf',
+    pageCount: pdf.pageCount,
+    pagesRead: pdf.pagesRead,
+  }
+}
+
+/** Whether a failed page request says that the URL answers with a PDF. */
+function isPdfResponse(error: unknown): boolean {
+  return error instanceof ArticleError && error.code === 'invalidDocument' && error.contentType === PDF_TYPE
+}
 
 function markdownPage(document: ReadDocument): ArticleExtraction | undefined {
   const url = document.url
@@ -164,12 +228,12 @@ function markdownTitle(markdown: string): string | undefined {
 /**
  * Extracts a public article as Markdown. An HTML page's declared `JobPosting` replaces a body it is at least half as
  * long as, and a page with a thin body falls back to a description long enough to be the whole text, then to a
- * matching full-text RSS or Atom entry.
+ * matching full-text RSS or Atom entry. A URL that answers with a PDF is read as the text of its pages.
  *
  * @throws {ArticleError} With a code from `ARTICLE_ERROR_CODES`: `invalidUrl` before any request,
- * `invalidDocument` for an unsupported media type or a page without a readable body, or a shared transport code. The
- * error's `page` holds the page's title, description, and preview image when a refused or unreadable page declared
- * them.
+ * `invalidDocument` for an unsupported media type, a page without a readable body, or a PDF without text, or a shared
+ * transport code. The error's `page` holds the page's title, description, and preview image when a refused or
+ * unreadable page declared them.
  */
 export async function extractArticle(input: string, options: ExtractArticleOptions = {}): Promise<ArticleExtraction> {
   const url = matchArticleUrl(input)?.url
@@ -179,7 +243,18 @@ export async function extractArticle(input: string, options: ExtractArticleOptio
   }
 
   return runExtraction(PUBLISHER, options, async (session) => {
-    let document = await session.read(url, options.preferMarkdown ? MARKDOWN_PAGE : PAGE)
+    let document: ReadDocument
+
+    try {
+      document = await session.read(url, options.preferMarkdown ? MARKDOWN_PAGE : PAGE)
+    } catch (error) {
+      if (options.pdf !== false && isPdfResponse(error)) {
+        return pdfArticle(url, session)
+      }
+
+      throw error
+    }
+
     const mediaType = document.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
 
     if (mediaType && MARKDOWN_TYPES.includes(mediaType)) {

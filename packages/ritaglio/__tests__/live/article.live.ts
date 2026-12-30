@@ -248,10 +248,18 @@ test('extracts server-rendered OpenKernel rules or identifies an empty app shell
   expect(doc.links).toContain(new URL('/terms.pdf', url).href)
 }, 30_000)
 
+test('reads a PDF as the text of its pages', async () => {
+  const doc = await extractArticle('https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf')
+
+  expect(doc).toMatchObject({ title: 'dummy', bodyFrom: 'pdf', pageCount: 1, pagesRead: 1 })
+  expect(doc.markdown).toBe('# dummy\n\n<!-- page 1 -->\n\nDummy PDF file\n')
+}, 30_000)
+
 test('handles the ACM ePDF according to the publisher response', async () => {
   const url = 'https://dl.acm.org/doi/epdf/10.1145/3808346'
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) })
-  const extraction = extractArticle(url, { fetch: async () => response, feed: 'off' })
+  // One response serves the one request, so a PDF is reported and not downloaded.
+  const extraction = extractArticle(url, { fetch: async () => response, feed: 'off', pdf: false })
 
   if ([401, 403].includes(response.status)) {
     expect(await extraction.catch((error: unknown) => error)).toMatchObject({
